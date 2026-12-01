@@ -186,7 +186,15 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
           </Section>
 
           <Section title="SOUND">
-            <div className="flex items-stretch gap-1.5">
+            {/* | MUSIC - SOUND - FX | as in WOZZLE: inner container, wider master SOUND between dividers. */}
+            <div className="flex items-stretch gap-1.5 rounded-lg border border-slate-800 bg-[#0b1021] p-1.5" role="group" aria-label="Audio">
+              <SwitchButton
+                label="MUSIC"
+                on={snapshot.music}
+                title="Menu F1: music in the menu and game-over screens"
+                onClick={() => mechanicusBridge.send({ type: 'set_music', on: !snapshot.music })}
+              />
+              <div className="my-1 w-px shrink-0 bg-slate-700/80" aria-hidden="true" />
               <button
                 type="button"
                 onClick={() => {
@@ -194,7 +202,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                   if (next) sidAudio.unlockFromUserGesture();
                   update({ soundEnabled: next });
                 }}
-                className={`flex flex-[1.2] min-w-0 items-center justify-center rounded-md border px-1 py-2 transition ${
+                className={`flex flex-[1.35] min-w-0 items-center justify-center rounded-md border px-1 py-2 transition ${
                   settings.soundEnabled ? 'border-[#89e581] bg-[#143020] hover:bg-[#193d28]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
                 }`}
                 aria-label={`Sound ${settings.soundEnabled ? 'On' : 'Off'}`}
@@ -202,12 +210,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
               >
                 <C64BitmapText text={`SOUND ${settings.soundEnabled ? 'ON' : 'OFF'}`} height={9} palette={settings.soundEnabled ? 'green' : 'muted'} />
               </button>
-              <SwitchButton
-                label="MUSIC"
-                on={snapshot.music}
-                title="Menu F1: music in the menu and game-over screens"
-                onClick={() => mechanicusBridge.send({ type: 'set_music', on: !snapshot.music })}
-              />
+              <div className="my-1 w-px shrink-0 bg-slate-700/80" aria-hidden="true" />
               <SwitchButton
                 label="FX"
                 on={snapshot.fx}

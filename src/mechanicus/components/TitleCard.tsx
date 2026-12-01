@@ -59,7 +59,7 @@ function PortedBy({ height = 8 }: { height?: number }) {
   );
 }
 
-function Toggle({ label, on, title, onClick, tone, large }: { label: string; on: boolean; title: string; onClick: () => void; tone: 'cyan' | 'green'; large?: boolean }) {
+function Toggle({ label, on, title, onClick, tone, large, main }: { label: string; on: boolean; title: string; onClick: () => void; tone: 'cyan' | 'green'; large?: boolean; main?: boolean }) {
   const onCls = tone === 'green' ? 'border-[#89e581] bg-[#143020] hover:bg-[#193d28]' : 'border-[#75cec8] bg-[#163644] hover:bg-[#1d4658]';
   return (
     <button
@@ -68,7 +68,7 @@ function Toggle({ label, on, title, onClick, tone, large }: { label: string; on:
       title={title}
       aria-label={`${label} ${on ? 'On' : 'Off'}`}
       aria-pressed={on}
-      className={`flex min-w-0 flex-1 items-center justify-center rounded-md border transition ${large ? 'px-2.5 py-2.5' : 'px-1 py-1.5'} ${on ? onCls : 'border-slate-700 bg-slate-900 hover:bg-slate-800'}`}
+      className={`flex min-w-0 items-center justify-center rounded-md border transition ${main ? 'flex-[1.35]' : 'flex-1'} ${large ? 'px-2.5 py-2' : 'px-1 py-1.5'} ${on ? onCls : 'border-slate-700 bg-slate-900 hover:bg-slate-800'}`}
     >
       {/* "ON " keeps the width of "OFF": the bar does not jump when switching. */}
       <C64BitmapText text={`${label} ${on ? 'ON ' : 'OFF'}`} height={large ? 12 : 8} palette={on ? tone : 'muted'} />
@@ -76,19 +76,36 @@ function Toggle({ label, on, title, onClick, tone, large }: { label: string; on:
   );
 }
 
-function ActionButton({ label, sub, onClick, primary, large }: { label: string; sub: string; onClick: () => void; primary?: boolean; large?: boolean }) {
+/**
+ * | MUSIC - SOUND - FX | as in WOZZLE: the three switches sit in their own inner container, and the
+ * master SOUND switch in the middle is wider and set apart by dividers.
+ */
+function AudioBar({ music, sound, fx, onMusic, onSound, onFx, large, className = '' }: {
+  music: boolean; sound: boolean; fx: boolean; onMusic: () => void; onSound: () => void; onFx: () => void; large?: boolean; className?: string;
+}) {
+  return (
+    <div className={`flex items-stretch gap-1.5 rounded-lg border border-slate-800 bg-[#060a14] ${className}`} role="group" aria-label="Audio">
+      <Toggle label="MUSIC" on={music} tone="cyan" title="Menu F1: music in the menu and highscore screens" onClick={onMusic} large={large} />
+      <div className="my-1 w-px shrink-0 bg-slate-700/80" aria-hidden="true" />
+      <Toggle label="SOUND" on={sound} tone="green" title="Master sound (browser audio)" onClick={onSound} large={large} main />
+      <div className="my-1 w-px shrink-0 bg-slate-700/80" aria-hidden="true" />
+      <Toggle label="FX" on={fx} tone="cyan" title="Menu F3: sound effects while playing" onClick={onFx} large={large} />
+    </div>
+  );
+}
+
+function ActionButton({ label, keyName, onClick, primary, large }: { label: string; keyName: string; onClick: () => void; primary?: boolean; large?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      title={`${label} (${sub})`}
+      title={`${label} (${keyName})`}
       aria-label={label}
-      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md border transition ${large ? 'px-3 py-1.5' : 'py-1.5'} ${
+      className={`flex min-w-0 flex-1 items-center justify-center rounded-md border transition ${large ? 'px-3 py-2' : 'px-1 py-2'} ${
         primary ? 'border-[#edf171]/70 bg-[#2e2c9b] hover:bg-[#3f3dc4]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
       }`}
     >
       <C64BitmapText text={label} height={large ? 12 : primary ? 10 : 9} palette={primary ? 'yellow' : 'white'} />
-      <C64BitmapText text={sub} height={large ? 8 : 7} palette="muted" />
     </button>
   );
 }
@@ -122,15 +139,11 @@ export function TitleCard({ snapshot, dock, style, large = true }: { snapshot: M
             <MechanicusLogo style={{ width: 0, minWidth: '100%' }} />
             <PortedBy height={large ? 12 : 8} />
           </div>
+          <AudioBar music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} large={large} />
           <div className="flex items-stretch gap-1.5">
-            <Toggle label="MUSIC" on={music} tone="cyan" title="Menu F1: music in the menu and highscore screens" onClick={toggleMusic} large={large} />
-            <Toggle label="SOUND" on={settings.soundEnabled} tone="green" title="Master sound (browser audio)" onClick={toggleSound} large={large} />
-            <Toggle label="FX" on={fx} tone="cyan" title="Menu F3: sound effects while playing" onClick={toggleFx} large={large} />
-          </div>
-          <div className="flex items-stretch gap-1.5">
-            <ActionButton label="INTRO" sub="I" onClick={intro} large={large} />
-            <ActionButton label="SCORES" sub="H" onClick={scores} large={large} />
-            <ActionButton label="START" sub="SPACE" onClick={start} primary large={large} />
+            <ActionButton label="INTRO" keyName="I" onClick={intro} large={large} />
+            <ActionButton label="SCORES" keyName="H" onClick={scores} large={large} />
+            <ActionButton label="START" keyName="SPACE" onClick={start} primary large={large} />
           </div>
         </div>
       </div>
@@ -149,16 +162,12 @@ export function TitleCard({ snapshot, dock, style, large = true }: { snapshot: M
           <PortedBy />
         </div>
 
-        <div className="mt-3 flex items-stretch gap-1 rounded-lg border border-slate-800 bg-[#060a14] p-1.5">
-          <Toggle label="MUSIC" on={music} tone="cyan" title="Menu F1: music in the menu and highscore screens" onClick={toggleMusic} />
-          <Toggle label="SOUND" on={settings.soundEnabled} tone="green" title="Master sound (browser audio)" onClick={toggleSound} />
-          <Toggle label="FX" on={fx} tone="cyan" title="Menu F3: sound effects while playing" onClick={toggleFx} />
-        </div>
+        <AudioBar music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} className="mt-3" />
 
         <div className="mt-2 flex gap-1.5">
-          <ActionButton label="INTRO" sub="I" onClick={intro} />
-          <ActionButton label="SCORES" sub="H" onClick={scores} />
-          <ActionButton label="START" sub="SPACE" onClick={start} primary />
+          <ActionButton label="INTRO" keyName="I" onClick={intro} />
+          <ActionButton label="SCORES" keyName="H" onClick={scores} />
+          <ActionButton label="START" keyName="SPACE" onClick={start} primary />
         </div>
 
         {dock === 'side' && (
