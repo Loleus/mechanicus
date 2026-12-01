@@ -1,0 +1,170 @@
+// Start scene companion (WOZZLE "TitleOverlay" pattern): the original Mechanicus logo, the port
+// credit, the sound bar (MUSIC | SOUND | FX) and INTRO / SCORES / START. The original title menu
+// itself stays fully visible — the card is docked in the free space next to (or under) the C64
+// screen, or shrinks to a slim strip over the border when there is no free space.
+
+import { useEffect, useRef, type CSSProperties } from 'react';
+import logoUrl from '../assets/mechanicus-logo.png';
+import { sidAudio } from '../audio/sidAudio';
+import { mechanicusBridge, type MechanicusSnapshot } from '../phaser/MechanicusBridge';
+import { C64BitmapText } from './C64BitmapText';
+
+export type TitleCardDock = 'side' | 'below' | 'strip';
+
+/**
+ * Original intro logo (cropped from the intro screen, black = transparent). Drawn once into a
+ * canvas at an integer zoom: crisp pixels and no per-frame image rescaling over the game canvas.
+ */
+export function MechanicusLogo({ className = '', style }: { className?: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const img = new Image();
+    img.onload = () => {
+      const zoom = Math.max(1, Math.min(4, Math.round(window.devicePixelRatio || 1) * 2));
+      canvas.width = img.width * zoom;
+      canvas.height = img.height * zoom;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = logoUrl;
+  }, []);
+  return (
+    <canvas
+      ref={ref}
+      width={320}
+      height={52}
+      role="img"
+      aria-label="Mechanicus"
+      className={`block h-auto max-w-full select-none ${className}`}
+      style={{ aspectRatio: '320 / 52', ...style }}
+    />
+  );
+}
+
+function PortedBy({ height = 8 }: { height?: number }) {
+  return (
+    <a
+      href="https://loleus.itch.io/"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="loleus.itch.io"
+      className="flex items-center justify-center rounded hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#75cec8]"
+    >
+      <C64BitmapText text="PORTED BY LUKAMI (c)2026" height={height} palette="muted" />
+    </a>
+  );
+}
+
+function Toggle({ label, on, title, onClick, tone }: { label: string; on: boolean; title: string; onClick: () => void; tone: 'cyan' | 'green' }) {
+  const onCls = tone === 'green' ? 'border-[#89e581] bg-[#143020] hover:bg-[#193d28]' : 'border-[#75cec8] bg-[#163644] hover:bg-[#1d4658]';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={`${label} ${on ? 'On' : 'Off'}`}
+      aria-pressed={on}
+      className={`flex min-w-0 flex-1 items-center justify-center rounded-md border px-1 py-1.5 transition ${on ? onCls : 'border-slate-700 bg-slate-900 hover:bg-slate-800'}`}
+    >
+      <C64BitmapText text={`${label} ${on ? 'ON' : 'OFF'}`} height={8} palette={on ? tone : 'muted'} />
+    </button>
+  );
+}
+
+function ActionButton({ label, sub, onClick, primary, compact }: { label: string; sub: string; onClick: () => void; primary?: boolean; compact?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`${label} (${sub})`}
+      aria-label={label}
+      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md border transition ${compact ? 'py-1' : 'py-1.5'} ${
+        primary ? 'border-[#edf171]/70 bg-[#2e2c9b] hover:bg-[#3f3dc4]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
+      }`}
+    >
+      <C64BitmapText text={label} height={compact ? 8 : primary ? 10 : 9} palette={primary ? 'yellow' : 'white'} />
+      {!compact && <C64BitmapText text={sub} height={7} palette="muted" />}
+    </button>
+  );
+}
+
+export function TitleCard({ snapshot, dock, style }: { snapshot: MechanicusSnapshot; dock: TitleCardDock; style?: CSSProperties }) {
+  const { settings, music, fx } = snapshot;
+
+  const toggleSound = () => {
+    const next = !settings.soundEnabled;
+    if (next) sidAudio.unlockFromUserGesture();
+    mechanicusBridge.send({ type: 'update_settings', patch: { soundEnabled: next } });
+  };
+  // Turning MUSIC or FX on also switches SOUND on (handled by the scene for every input path).
+  const toggleMusic = () => mechanicusBridge.send({ type: 'set_music', on: !music });
+  const toggleFx = () => mechanicusBridge.send({ type: 'set_fx', on: !fx });
+  const intro = () => mechanicusBridge.send({ type: 'show_intro' });
+  const scores = () => mechanicusBridge.send({ type: 'tap_key', key: 'H', frames: 3 });
+  const start = () => mechanicusBridge.send({ type: 'tap_key', key: 'SPACE', frames: 3 });
+
+  if (dock === 'strip') {
+    // No free space around the screen: one slim row over the lower border.
+    return (
+      <div className="pointer-events-none fixed inset-x-0 z-[12] flex justify-center px-2" style={style}>
+        <div
+          className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-lg border border-[#706deb]/70 bg-[#0b1021]/90 px-2 py-1 shadow-lg"
+          role="region"
+          aria-label="Mechanicus title"
+        >
+          <div className="flex flex-col items-center gap-0.5">
+            <MechanicusLogo style={{ height: 18, width: 'auto' }} />
+            <PortedBy height={6} />
+          </div>
+          <div className="flex w-[216px] items-stretch gap-1">
+            <Toggle label="MUSIC" on={music} tone="cyan" title="Menu F1: music in the menu and highscore screens" onClick={toggleMusic} />
+            <Toggle label="SOUND" on={settings.soundEnabled} tone="green" title="Master sound (browser audio)" onClick={toggleSound} />
+            <Toggle label="FX" on={fx} tone="cyan" title="Menu F3: sound effects while playing" onClick={toggleFx} />
+          </div>
+          <div className="flex w-[196px] gap-1">
+            <ActionButton label="INTRO" sub="I" onClick={intro} compact />
+            <ActionButton label="SCORES" sub="H" onClick={scores} compact />
+            <ActionButton label="START" sub="SPACE" onClick={start} primary compact />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pointer-events-none fixed z-[12] flex items-center justify-center p-2" style={style}>
+      <div
+        className={`pointer-events-auto w-full rounded-xl border-2 border-[#706deb] bg-[#0b1021]/95 shadow-[0_12px_32px_rgba(0,0,0,0.7)] ${dock === 'side' ? 'max-w-[300px] p-3' : 'max-w-md p-2.5'}`}
+        role="region"
+        aria-label="Mechanicus title"
+      >
+        <div className="flex flex-col items-center gap-1.5">
+          <MechanicusLogo className="w-full" />
+          <PortedBy />
+        </div>
+
+        <div className="mt-3 flex items-stretch gap-1 rounded-lg border border-slate-800 bg-[#060a14] p-1.5">
+          <Toggle label="MUSIC" on={music} tone="cyan" title="Menu F1: music in the menu and highscore screens" onClick={toggleMusic} />
+          <Toggle label="SOUND" on={settings.soundEnabled} tone="green" title="Master sound (browser audio)" onClick={toggleSound} />
+          <Toggle label="FX" on={fx} tone="cyan" title="Menu F3: sound effects while playing" onClick={toggleFx} />
+        </div>
+
+        <div className="mt-2 flex gap-1.5">
+          <ActionButton label="INTRO" sub="I" onClick={intro} />
+          <ActionButton label="SCORES" sub="H" onClick={scores} />
+          <ActionButton label="START" sub="SPACE" onClick={start} primary />
+        </div>
+
+        {dock === 'side' && (
+          <div className="mt-2 flex justify-center">
+            <C64BitmapText text={`PLAYERS ${snapshot.players}  TABLE ${snapshot.table}`} height={8} palette="cyan" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

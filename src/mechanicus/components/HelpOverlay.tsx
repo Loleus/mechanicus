@@ -14,6 +14,10 @@ const MENU: ReadonlyArray<readonly [string, string]> = [
   ['F3', 'FX (TABLE SOUND) ON/OFF'],
   ['F5', 'NUMBER OF PLAYERS'],
   ['F7', 'SELECT TABLE 1-3'],
+  ['H', 'BEST TEN SCORES'],
+  ['I', 'ORIGINAL INTRO'],
+  ['SPACE / ESC', 'CLOSE INTRO / SCORES'],
+  ['F9 / F10', 'PAUSE / OPTIONS'],
 ];
 
 function Table({ rows }: { rows: ReadonlyArray<readonly [string, string]> }) {

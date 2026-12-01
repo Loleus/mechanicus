@@ -20,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { depack } from './depack.mjs';
 import { translate } from './recomp.mjs';
+import { OPCODES, SIZE } from './recomp-opcodes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mechanicus-data-'));
@@ -92,7 +93,8 @@ tables.forEach((img, i) => {
   if (!expectSbc || !expectJsr) throw new Error(`table ${i + 1}: trainer patch points moved`);
   const r = translate({
     mem,
-    roots: [0x1f80, mainLoop, nmi],
+    // $1f80 = start, $1f83 = re-entry after the highscore screen (next player)
+    roots: [0x1f80, 0x1f83, mainLoop, nmi],
     inRange: (a) => a >= 0x1c00 && a < 0x4000,
     stops: new Set([0x1c00, mainLoop]),
     hooks: {
@@ -117,6 +119,72 @@ tables.forEach((img, i) => {
     header: 'Mechanicus music / sound-effect player ($1000-$1bff, Markus Müller) — translated from asm/MECHANICUS [GP].asm.\n$1500 = init (X = tune), $1503 = play (once per frame). $150e = FX request, $150f = jingle request.',
   });
   fs.writeFileSync(path.join(genDir, 'music.ts'), r.ts);
+}
+
+// ---- title menu ($b300) and highscores ($ec00) -------------------------------------------
+{
+  // Menu: entry $b326 (start) / $b32b (return from a table), four raster handlers chained
+  // through $fffe. The main loop only copies the next text page when the colour fade asks
+  // for it; it waits at $b359 (yield point, resumed by the engine every frame). The page
+  // counter wraps after page 4 instead of 3: page 4 is the port's key-binding page.
+  if (runtime[0xb387] !== 0xc9 || runtime[0xb388] !== 0x03) throw new Error('menu page counter moved');
+  const r = translate({
+    mem: runtime,
+    roots: [0xb326, 0xb32b],
+    inRange: (a) => a >= 0xb300 && a < 0xb8d7,
+    yields: [0xb359],
+    hooks: { 0xb387: (code) => code.replace('a - 0x03', 'a - 0x04') },
+    exportName: 'bindMenu',
+    header: 'Mechanicus title menu ($b300-$b8d6) — original code (C) 1991 Andrew Miller / CP Verlag,\ntranslated from asm/MECHANICUS [GP].asm. Each comment shows the original instruction.',
+  });
+  fs.writeFileSync(path.join(genDir, 'menu.ts'), r.ts);
+  console.log(`  menu: ${r.roots.length} procedur, ${r.count} instrukcji`);
+}
+{
+  // Highscores / game over: main flow $f9cf (rank, name entry, waits at four loops), raster
+  // handler $ec03 (cycle-exact starfield: sprites 6/7 re-positioned on 175 raster lines, then
+  // the frame part at $f939: music, colour cycling, exit to the table or the menu).
+  // Raster lines of the starfield's register writes, measured on a cycle-exact VIC-II model
+  // (the code itself is straight-line and timed by cycle counting): Y every 21 lines, X per line.
+  const Y_LINES = [48, 65, 81, 97, 121, 137, 172, 187, 203, 218];
+  const X_LINES = [];
+  for (let l = 50; l <= 248; l++) if (![51, 59, 67, 75, 83, 91, 99, 107, 115, 123, 131, 139, 147, 162, 170, 178, 187, 195, 203, 211, 219, 227, 235, 243].includes(l)) X_LINES.push(l);
+  const hooks = {};
+  const xs = [], ys = [];
+  for (let pc = 0xec03; pc < 0xf939;) {
+    const op = OPCODES[runtime[pc]];
+    if (!op) throw new Error(`starfield: illegal opcode at $${pc.toString(16)}`);
+    const len = SIZE[op[1]];
+    const v = runtime[pc + 1] | (runtime[pc + 2] << 8);
+    if (op[0] === 'sta' && len === 3 && v === 0xd00e) xs.push(pc);
+    if (op[0] === 'sta' && len === 3 && v === 0xd00f) ys.push(pc);
+    // delay subroutines in the nop slide at $04cc-$04ff (pure timing)
+    if (op[0] === 'jsr' && v >= 0x0400 && v < 0x0600) hooks[pc] = () => '/* timing delay */';
+    if (op[0] === 'jmp') break;
+    pc += len;
+  }
+  if (xs.length !== X_LINES.length || ys.length !== Y_LINES.length) {
+    throw new Error(`starfield: ${xs.length} X / ${ys.length} Y writes, expected ${X_LINES.length} / ${Y_LINES.length}`);
+  }
+  xs.forEach((pc, i) => { hooks[pc] = (code) => `${code} io.mark(${X_LINES[i] + 1}, m);`; });
+  ys.forEach((pc, i) => { hooks[pc] = (code) => `${code} io.mark(${Y_LINES[i] + 1}, m);`; });
+  // The handler drops the two nested interrupt frames of its stable-raster trick (6 x pla).
+  for (let a = 0xf933; a <= 0xf938; a++) {
+    if (runtime[a] !== 0x68) throw new Error('highscore IRQ stack fix-up moved');
+    hooks[a] = () => '/* pla: nested IRQ frame (not used natively) */';
+  }
+  const r = translate({
+    mem: runtime,
+    roots: [0xf9cf, 0xec03],
+    inRange: (a) => (a >= 0xe600 && a < 0xe700) || (a >= 0xec00 && a < 0xffc2) || (a >= 0xffe0 && a < 0xffed),
+    stops: new Set([0xffd5]),
+    yields: [0xfb91, 0xfb97, 0xfc19, 0xfbb8],
+    hooks,
+    exportName: 'bindHighscores',
+    header: 'Mechanicus highscores / game over ($ec00-$ffec, keyboard $e600) — original code (C) 1991\nAndrew Miller / CP Verlag, translated from asm/MECHANICUS [GP].asm.',
+  });
+  fs.writeFileSync(path.join(genDir, 'highscores.ts'), r.ts);
+  console.log(`  highscores: ${r.roots.length} procedur, ${r.count} instrukcji`);
 }
 
 const font = gpBytes.subarray(0xca00 - GP_START, 0xcc00 - GP_START);

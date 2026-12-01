@@ -87,13 +87,37 @@ function MenuControls({ snapshot }: { snapshot: MechanicusSnapshot }) {
   );
 }
 
+const KEY_ROWS: ReadonlyArray<ReadonlyArray<C64Key>> = [
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'DEL'],
+  ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'PERIOD', 'SPACE', 'RETURN'],
+];
+const KEY_LABEL: Partial<Record<C64Key, string>> = { PERIOD: '.', SPACE: 'SPC', RETURN: 'RET', DEL: 'DEL' };
+
+/** On-screen keyboard for typing a highscore name. */
+function KeyboardControls() {
+  return (
+    <div className="flex w-full max-w-xl flex-col gap-1">
+      {KEY_ROWS.map((row, i) => (
+        <div key={i} className="grid grid-cols-10 gap-1">
+          {row.map((k) => (
+            <HoldButton key={k} keys={one(k)} label={KEY_LABEL[k] ?? k} className="h-9 rounded-md" />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export const TouchControls = forwardRef<HTMLDivElement, { snapshot: MechanicusSnapshot }>(function TouchControls({ snapshot }, ref) {
   const { mode } = snapshot;
   let content: ReactNode = null;
   if (mode === 'playing') content = <PlayingControls />;
   else if (mode === 'menu') content = <MenuControls snapshot={snapshot} />;
-  else if (mode === 'gameover') {
-    content = <HoldButton keys={one('SPACE')} label="CONTINUE" sub="SPACE" className="h-12 w-48" />;
+  else if (mode === 'highscores' && snapshot.nameEntry) content = <KeyboardControls />;
+  else if (mode === 'highscores' || mode === 'intro') {
+    content = <HoldButton keys={one('SPACE')} label="CONTINUE" sub="SPACE / RETURN" className="h-12 w-48" />;
   }
   if (!content) return null;
   return (

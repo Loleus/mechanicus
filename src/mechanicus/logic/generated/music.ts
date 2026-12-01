@@ -9,7 +9,8 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
   const io = bus.io;
   const st = bus.stack;
   let a = 0, x = 0, y = 0, c = 0, n = 0, z = 1, v = 0, d = 0, t = 0, u = 0;
-  void st;
+  let resumed = false;
+  void st; void resumed;
   const rd = (addr: number): number => ((addr & 0xf000) === 0xd000 ? io.r(addr) : m[addr]);
   const wr = (addr: number, val: number): void => { if ((addr & 0xf000) === 0xd000) io.w(addr, val); else m[addr] = val; };
   const getP = (): number => (n & 0x80) | (v << 6) | 0x30 | (d << 3) | 4 | (z === 0 ? 2 : 0) | c;
@@ -53,8 +54,8 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
   }
 
   /** $1500 */
-  function f1500(): void {
-    let pc = 0x1500;
+  function f1500(start = 0x1500): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1500:
@@ -142,8 +143,8 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $1503 */
-  function f1503(): void {
-    let pc = 0x1503;
+  function f1503(start = 0x1503): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1503:
@@ -269,8 +270,8 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $16b6 */
-  function f16b6(): void {
-    let pc = 0x16b6;
+  function f16b6(start = 0x16b6): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x16b6:
@@ -509,8 +510,8 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $1878 */
-  function f1878(): void {
-    let pc = 0x1878;
+  function f1878(start = 0x1878): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1878:
@@ -723,6 +724,7 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
       }
     }
   }
+
 
   return {
     0x1500: enter(f1500),

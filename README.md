@@ -18,9 +18,9 @@ i trainery.
 Usunięte zostało wszystko, co nie należy do gry: cracktro (`MECHANICUS -CPS`), loader IEC/fastloader stacji
 1541 oraz NTSC-fixer dopisany w wersji crackowanej. Mechanicus nie miał edytora, więc port go nie zawiera.
 
-> **Etapy portu.** Etap 1 (stół 1 w pełni grywalny) i etap 2 (stoły 2 i 3) są gotowe: wszystkie trzy
-> oryginalne stoły są grywalne. Etap 3, czyli oryginalne intro, menu, highscores i ekran GAME OVER, jest
-> w przygotowaniu. Do tego czasu menu i ekran końca gry to proste ekrany natywne z oryginalnym fontem menu.
+> **Etapy portu.** Wszystkie trzy etapy są gotowe: stół 1, stoły 2 i 3 oraz oryginalne intro, ekran
+> tytułowy (menu), lista **BEST TEN SCORES**, ekran **GAME OVER** i wpisywanie imienia. Te ekrany też są
+> oryginalnym kodem przetłumaczonym na TypeScript (intro, czyli prosty efekt FLD, napisano natywnie).
 
 ---
 
@@ -28,6 +28,7 @@ Usunięte zostało wszystko, co nie należy do gry: cracktro (`MECHANICUS -CPS`)
 1. [Architektura projektu](#architektura-projektu)
 2. [Jak działa port](#1-jak-działa-port)
 3. [Stoły](#2-stoły)
+   - [Intro, ekran tytułowy i highscores](#2a-intro-ekran-tytułowy-i-highscores)
 4. [Trainery: nieskończone kulki i czas](#3-trainery)
 5. [Dźwięk (SID → WebSid WASM)](#4-dźwięk)
 6. [Grafika i interfejs](#5-grafika-i-interfejs)
@@ -55,8 +56,9 @@ src/
     │   ├── mechanicusBinary.ts    # AUTO: obraz pamięci gry, 3 rozpakowane stoły, font menu (deflate + base64)
     │   └── webSidWasmBinary.ts    # Silnik dźwięku WebSid (WASM, deflate + base64)
     ├── logic/
-    │   ├── generated/             # AUTO: table1.ts, table2.ts, table3.ts, music.ts — oryginalne procedury w TS
-    │   ├── mechanicusEngine.ts    # Silnik gry: menu, start stołu, klatka 50 Hz, trainery, koniec gry
+    │   ├── generated/             # AUTO: table1–3.ts, music.ts, menu.ts, highscores.ts — oryginalne procedury w TS
+    │   ├── intro.ts               # Oryginalne intro (dłoń + logo, wjazd/wyjazd efektem FLD)
+    │   ├── mechanicusEngine.ts    # Silnik gry: intro, menu, stoły, highscores, klatka 50 Hz, trainery
     │   ├── memory.ts              # Pamięć gry (dane pod oryginalnymi adresami) i tablica procedur
     │   └── hardware.ts            # Rejestry widziane przez logikę: sprite'y, kolory, SID, matryca klawiatury
     ├── graphics/
@@ -74,7 +76,8 @@ src/
     │   ├── screenLayout.ts        # Skalowanie z kwadratowym pikselem (pełna ramka PAL / przycięta)
     │   ├── canvasResize.ts        # Synchronizacja rozmiaru canvasa
     │   └── createMechanicusGame.ts
-    ├── components/                # SettingsModal, TouchControls, HelpOverlay, C64BitmapText (oryginalny font)
+    ├── assets/mechanicus-logo.png # Oryginalne logo z intro (karta tytułowa)
+    ├── components/                # TitleCard, SettingsModal, TouchControls, HelpOverlay, C64BitmapText
     └── settings.ts                # Ustawienia w localStorage (dźwięk zawsze startuje wyłączony)
 scripts/                           # Build PWA/portali, ikony, testy (node --test)
 ```
@@ -91,7 +94,11 @@ scripts/                           # Build PWA/portali, ikony, testy (node --tes
      - `jsr` to wywołanie funkcji, `rts` to `return`;
      - dane (bitmapa `$4000`, tablice krawędzi `$5400/$7200`, tablice odbić `$8c00`, zmienne) zostają pod
        oryginalnymi adresami, dlatego fizyka liczy dokładnie to samo co w 1991 roku;
-     - procedury: stół 1 — 84, stół 2 — 76, stół 3 — 85.
+     - procedury: stół 1 — 85, stół 2 — 77, stół 3 — 86;
+  4. tak samo tłumaczy menu (`$b300–$b8d6`, 13 procedur) i highscores (`$ec00–$ffc1`, 10 procedur, razem
+     z gwiezdnym tłem rysowanym przerwaniem rastra co linię). Pętle oczekiwania na klatkę (`lda $28 / cmp $28 /
+     beq`) są punktami „yield”: główny przebieg menu / highscores zatrzymuje się tam i wznawia w następnej
+     klatce. Zapisy rejestrów sprite'ów w środku linii ekranu (gwiazdy) są zapamiętywane z numerem linii.
 - `MechanicusEngine.step()` to jedna klatka PAL. Kolejno wywołuje procedury, które w oryginale były
   przerwaniami rastra (np. stół 1: `$2de5`, `$2e06`, `$2e20`, `$2e4e`, `$2e6f`, `$2d09`, `$22b6`), a potem
   jeden przebieg pętli głównej, która odświeża panel. Klatka logiki zajmuje ok. **0,1–0,15 ms**.
@@ -108,8 +115,23 @@ scripts/                           # Build PWA/portali, ikony, testy (node --tes
 - Wszystkie **3 oryginalne stoły** (LEVEL 1–3) wybiera się w menu klawiszem F7 (albo w opcjach).
 - Gra wieloosobowa (1–4 graczy, F5) działa jak w oryginale: gracze grają na zmianę i każdy ma własne kulki.
   Blok graczy (`$1f86–$1fad`) jest przygotowywany tak jak w oryginalnym menu (`$b47d`).
-- Po utracie ostatniej kulki pojawia się ekran **GAME OVER** z wynikami graczy. Esc w czasie gry to oryginalny
-  RESTORE, czyli powrót do menu (RESTORE + ← to pauza z oryginału).
+- Po utracie ostatniej kulki pojawia się oryginalny ekran: **GAME OVER** albo „PLAYER 1 REACHED A HIGHSCORE /
+  PLEASE ENTER YOUR NAME” (do 13 znaków, RETURN kończy). Lista najlepszych dziesięciu wyników jest zapisywana
+  w przeglądarce (`localStorage`), a w opcjach można przywrócić oryginalną (RESET HIGHSCORES).
+- Esc w czasie gry to oryginalny RESTORE, czyli powrót do menu (RESTORE + ← to pauza z oryginału).
+
+## 2a. Intro, ekran tytułowy i highscores
+
+- Gra startuje oryginalnym **intro** (dłoń z kulką i logo MECHANICUS). Spacja, Enter, Esc albo kliknięcie
+  je pomija. W menu klawisz **I** (albo przycisk INTRO) pokazuje intro ponownie.
+- **Ekran tytułowy** to oryginalne menu: logo, przewijane strony tekstu (powitanie, autorzy, podziękowania)
+  i sprite'y opcji (muzyka, FX, gracze, stół). Doszła czwarta strona **THE KEYS** z nowym przypisaniem
+  klawiszy (flippery, wystrzał, szturchnięcie, pauza F9, opcje F10, Esc, I, H, Spacja).
+- **H** w menu (albo przycisk SCORES) otwiera oryginalną listę **BEST TEN SCORES** z gwiezdnym tłem;
+  Spacja albo Esc wraca do menu.
+- Obok ekranu tytułowego jest karta w stylu WOZZLE: oryginalne logo z intro, „PORTED BY LUKAMI (c)2026”,
+  pasek **MUSIC | SOUND | FX** i przyciski **INTRO / SCORES / START**. Gdy obok obrazu C64 nie ma miejsca,
+  karta zmienia się w wąski pasek nad dolną ramką.
 
 ## 3. Trainery
 
@@ -129,9 +151,12 @@ Działanie trainerów sprawdzają testy `scripts/tests/engine.test.mjs`.
 Oryginalny odtwarzacz muzyki i efektów (`$1000–$1bff`, Markus Müller) też jest przetłumaczony na TypeScript.
 Zapisy rejestrów `$d400–$d418` z każdej klatki trafiają do silnika **WebSid (WASM)**, który tylko syntezuje
 dźwięk 6581/8580 w Web Audio. Do wyboru są profile **MOS 6581 R2** (domyślny), **6581 R4** i **8580**.
-**MUSIC** (F1) to muzyka w menu i na ekranie końca gry, a **FX** (F3) to dźwięk podczas gry na stole.
-Wyłączenie FX ustawia głośność odtwarzacza `$1511` na 0, tak jak w oryginale. Dźwięk przeglądarki (SOUND)
-startuje wyłączony, bo przeglądarki wymagają gestu użytkownika.
+**MUSIC** (F1) to muzyka w menu i na ekranie highscores, a **FX** (F3) to dźwięk podczas gry na stole.
+Wyłączenie FX ustawia głośność odtwarzacza `$1511` na 0, tak jak w oryginale.
+
+Dźwięk jest **domyślnie wyłączony** (SOUND, MUSIC i FX). Włączenie MUSIC albo FX w dowolny sposób (F1/F3
+w menu, karta tytułowa, opcje, przyciski dotykowe) najpierw automatycznie włącza SOUND, więc wybór od razu
+słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuje Web Audio w przeglądarce.
 
 ## 5. Grafika i interfejs
 
@@ -140,10 +165,12 @@ startuje wyłączony, bo przeglądarki wymagają gestu użytkownika.
   wideo. Stan rejestrów jest zapisywany po każdej procedurze rastrowej, więc podziały ekranu są zachowane.
 - Palety **Pepto**, **Colodore** i **VICE**. Do wyboru pełna ramka PAL 384×272 albo przycięta 352×232.
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
+- Stoły, menu i highscores zajmują **całą wysokość okna** (jak w WOZZLE). Nagłówek z przyciskami jest
+  przezroczysty i unosi się nad ramką; logo jest teraz na karcie ekranu tytułowego.
 - Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`).
 - Sekcja **MENU** w opcjach ustawia liczbę graczy (1–4) i stół (1–3).
 - **Przyciski dotykowe** (auto/on/off): na stole LEWY/PRAWY flipper, LAUNCH i NUDGE; w menu F1/F3/F5/F7
-  i START; na ekranie końca gry CONTINUE.
+  H i START; w intro i na liście wyników CONTINUE; przy wpisywaniu imienia klawiatura ekranowa.
 
 ## 6. Sterowanie
 
@@ -155,6 +182,9 @@ startuje wyłączony, bo przeglądarki wymagają gestu użytkownika.
 | Szturchnięcie stołu | Spacja, ↓ | SPACE |
 | Powrót do menu | Esc / Page Up (przycisk MENU) | RESTORE |
 | Menu | F1 muzyka, F3 dźwięk na stole (FX), F5 gracze 1–4, F7 stół 1–3, Spacja start | |
+| Menu: intro / highscores | I / H | — / H |
+| Zamknięcie intro / listy wyników | Spacja, Esc (intro także Enter) | SPACE |
+| Imię w highscores | litery, cyfry, Backspace, Enter | klawiatura C64, DEL, RETURN |
 | Pauza / Opcje | F9 / F10 (albo przyciski w nagłówku) | |
 
 ## 7. Uruchamianie, budowanie i wdrażanie
@@ -167,7 +197,8 @@ npm run dev
 
 ### Testy, kontrola typów i budowanie produkcyjne
 ```bash
-# Testy: silnik natywny (3 stoły, natychmiastowe wejście, trainery, koniec gry, renderer, tłumacz),
+# Testy: silnik natywny (3 stoły, natychmiastowe wejście, trainery, intro, menu, highscores i imię,
+# renderer, tłumacz),
 # WebSid WASM, UI, CRT, PWA, portale
 npm test
 

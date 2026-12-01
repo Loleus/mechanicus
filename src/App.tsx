@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createMechanicusGame } from './mechanicus/phaser/createMechanicusGame';
 import { mechanicusBridge, type MechanicusSnapshot } from './mechanicus/phaser/MechanicusBridge';
-import { C64BitmapText, MechanicusLogo } from './mechanicus/components/C64BitmapText';
+import { C64BitmapText } from './mechanicus/components/C64BitmapText';
 import { HelpOverlay } from './mechanicus/components/HelpOverlay';
 import { SettingsModal } from './mechanicus/components/SettingsModal';
+import { TitleCard, type TitleCardDock } from './mechanicus/components/TitleCard';
 import { TouchControls } from './mechanicus/components/TouchControls';
+import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } from './mechanicus/phaser/screenLayout';
 
 interface FullscreenDocument extends Document {
   webkitFullscreenElement?: Element | null;
@@ -16,7 +18,6 @@ interface FullscreenElement extends HTMLElement {
 }
 
 const CANVAS_HOST_ID = 'mechanicus-phaser-host';
-const HEADER_HEIGHT = 44;
 
 function useCoarsePointer(): boolean {
   const [coarse, setCoarse] = useState(() =>
@@ -69,6 +70,8 @@ export function App() {
   const [userPaused, setUserPaused] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [viewH, setViewH] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 800));
+  const [viewW, setViewW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1280));
+  const [touchH, setTouchH] = useState(0);
   const controlsRef = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
 
@@ -87,7 +90,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const onResize = () => setViewH(window.innerHeight);
+    const onResize = () => {
+      setViewH(window.innerHeight);
+      setViewW(window.innerWidth);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -103,7 +109,7 @@ export function App() {
       ? 'PausedScene'
       : snapshot.mode === 'playing'
         ? 'GameScene'
-        : snapshot.mode === 'gameover'
+        : snapshot.mode === 'highscores'
           ? 'ScoresScene'
           : 'TitleScene';
     document.documentElement.dataset.scene = scene;
@@ -120,12 +126,13 @@ export function App() {
     !paused &&
     (snapshot.settings.touchControls === 'on' || (snapshot.settings.touchControls === 'auto' && coarse));
 
-  // Keep the C64 screen clear of the floating header and of the touch buttons.
+  // The C64 screen uses the full height (the transparent header floats over the border, as in
+  // WOZZLE); only the touch buttons, when shown, keep the bottom clear.
   useLayoutEffect(() => {
     const send = () => {
-      const bottom = showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0;
-      const top = viewH >= 520 ? HEADER_HEIGHT : 0;
-      mechanicusBridge.send({ type: 'set_reserved', top, bottom: Math.round(bottom) });
+      const bottom = Math.round(showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0);
+      setTouchH(bottom);
+      mechanicusBridge.send({ type: 'set_reserved', top: 0, bottom });
     };
     send();
     const el = controlsRef.current;
@@ -181,6 +188,23 @@ export function App() {
     }
   }, []);
 
+  // Title card (logo, credit, sound bar, INTRO / SCORES / START) next to the original title menu.
+  let titleDock: TitleCardDock = 'strip';
+  let titleStyle: CSSProperties = { bottom: touchH + 4 };
+  if (snapshot) {
+    const src = snapshot.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
+    const lay = computeScreenLayout(viewW, viewH, src, 0, touchH);
+    const below = viewH - touchH - (lay.y + lay.height);
+    if (lay.x >= 236) {
+      titleDock = 'side';
+      titleStyle = { left: 0, top: 44, bottom: touchH, width: lay.x };
+    } else if (below >= 210) {
+      titleDock = 'below';
+      titleStyle = { left: 0, right: 0, top: lay.y + lay.height, bottom: touchH };
+    }
+  }
+  const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;
+
   const trainerOn = snapshot && (snapshot.settings.trainer.infiniteBalls || snapshot.settings.trainer.infiniteTime);
 
   return (
@@ -190,13 +214,25 @@ export function App() {
       {snapshot && (
         <header className="pointer-events-none fixed inset-x-0 top-0 z-[35] flex h-11 items-center justify-between bg-transparent px-2 pt-[env(safe-area-inset-top)]">
           <div className="pointer-events-auto flex min-w-0 items-center gap-1.5">
-            <div className="flex items-center rounded border border-slate-700 bg-slate-900/95 px-1.5 py-1 shadow-md" title="Mechanicus (C64, 1991)">
-              <MechanicusLogo height={11} />
-            </div>
             {snapshot.mode === 'playing' && (
               <HeaderButton title="Back to menu (RESTORE / Esc)" onClick={() => mechanicusBridge.send({ type: 'restore' })} disabled={paused}>
                 <C64BitmapText text="MENU" height={8} palette="white" />
               </HeaderButton>
+            )}
+            {(snapshot.mode === 'intro' || snapshot.mode === 'highscores') && (
+              <HeaderButton title="Close (Space / Esc)" onClick={() => mechanicusBridge.send({ type: 'restore' })} disabled={paused}>
+                <C64BitmapText text="CLOSE" height={8} palette="white" />
+              </HeaderButton>
+            )}
+            {snapshot.mode === 'menu' && !showTitle && (
+              <>
+                <HeaderButton title="Original intro (I)" onClick={() => mechanicusBridge.send({ type: 'show_intro' })} disabled={paused}>
+                  <C64BitmapText text="INTRO" height={8} palette="yellow" />
+                </HeaderButton>
+                <HeaderButton title="Highscores (H)" onClick={() => mechanicusBridge.send({ type: 'tap_key', key: 'H', frames: 3 })} disabled={paused}>
+                  <C64BitmapText text="SCORES" height={8} palette="yellow" />
+                </HeaderButton>
+              </>
             )}
             {trainerOn && (
               <span className="hidden rounded border border-[#edf171]/50 bg-[#2e2c9b]/90 px-1.5 py-1 shadow-md sm:inline-flex">
@@ -253,6 +289,8 @@ export function App() {
           </div>
         </div>
       )}
+
+      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} />}
 
       {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} />}
 

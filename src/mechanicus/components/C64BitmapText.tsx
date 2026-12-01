@@ -1,7 +1,7 @@
 // UI text drawn with the ORIGINAL Mechanicus menu charset ($ca00-$cbff, reverse video), 8x8 glyphs,
 // with a one-pixel drop shadow. Rendered once per (text, size, palette) to a canvas.
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { MECHANICUS_FONT_BASE64 } from '../data/mechanicusBinary';
 
 export type C64FontPalette = 'yellow' | 'cyan' | 'white' | 'muted' | 'green' | 'red' | 'blue';
@@ -92,10 +92,4 @@ export function C64BitmapText({
       aria-label={text}
     />
   );
-}
-
-/** "MECHANICUS" in the menu charset, used as the header logo. */
-export function MechanicusLogo({ height = 12 }: { height?: number }) {
-  const label = useMemo(() => 'MECHANICUS', []);
-  return <C64BitmapText text={label} height={height} palette="cyan" />;
 }

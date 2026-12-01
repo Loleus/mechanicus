@@ -56,6 +56,9 @@ export class MechanicusScene extends Phaser.Scene {
   private readonly taps = new Map<C64Key, number>();
 
   private lastSnapshotKey = '';
+  /** MUSIC / FX state seen last frame (turning one on also turns the master sound on). */
+  private lastMusic = false;
+  private lastFx = false;
   private cleanupFns: Array<() => void> = [];
 
   constructor() {
@@ -65,9 +68,12 @@ export class MechanicusScene extends Phaser.Scene {
   create(): void {
     this.engine = new MechanicusEngine();
     this.engine.trainer = { ...this.settings.trainer };
-    this.engine.onChange = () => this.emitState(true);
+    this.engine.onChange = () => {
+      this.autoEnableSound();
+      this.emitState(true);
+    };
     this.screenRenderer.setPalette(this.settings.palette);
-    if (import.meta.env.DEV) (window as unknown as { __mechanicus?: MechanicusEngine }).__mechanicus = this.engine;
+    if (import.meta.env.DEV) Object.assign(window, { __mechanicus: this.engine, __mechanicusScene: this });
 
     this.texture = this.textures.createCanvas(TEXTURE_KEY, SCREEN_W, SCREEN_H)!;
     this.imageData = this.texture.context.createImageData(SCREEN_W, SCREEN_H);
@@ -87,10 +93,10 @@ export class MechanicusScene extends Phaser.Scene {
       window.removeEventListener('blur', onBlur);
     });
 
-    // Tap / click on the game-over screen continues, exactly like SPACE.
+    // Tap / click on the intro skips it, exactly like SPACE.
     this.input.on('pointerdown', () => {
       if (this.settings.soundEnabled) sidAudio.unlockFromUserGesture();
-      if (!this.uiPaused && this.engine.mode === 'gameover') this.tap('SPACE', 2);
+      if (!this.uiPaused && this.engine.mode === 'intro') this.engine.restoreKey();
     });
 
     // Pause the game and audio while the tab is hidden.
@@ -114,6 +120,8 @@ export class MechanicusScene extends Phaser.Scene {
     this.scale.on('resize', () => this.relayout());
     this.cleanupFns.push(mechanicusBridge.onCommand((cmd) => this.handleCommand(cmd)));
 
+    this.lastMusic = this.engine.music;
+    this.lastFx = this.engine.fx;
     sidAudio.setAudioConfig(this.settings.soundEnabled, this.settings.sidProfile);
     this.relayout();
     this.uploadFrame();
@@ -141,6 +149,7 @@ export class MechanicusScene extends Phaser.Scene {
       sidAudio.pushFrame(this.engine.step());
       frames++;
       this.afterFrame();
+      this.autoEnableSound();
     }
     if (frames === MAX_CATCHUP_FRAMES) this.accumulator = Math.min(this.accumulator, FRAME_MS);
     if (frames > 0) {
@@ -148,6 +157,27 @@ export class MechanicusScene extends Phaser.Scene {
       this.uploadFrame();
       this.emitState(false);
     }
+  }
+
+  /**
+   * Sound is OFF at start. Switching MUSIC or FX on (F1 / F3 in the menu, the options window or
+   * the touch buttons) switches the master sound on first, so the choice is actually heard.
+   */
+  private autoEnableSound(): void {
+    const { music, fx } = this.engine;
+    const turnedOn = (music && !this.lastMusic) || (fx && !this.lastFx);
+    this.lastMusic = music;
+    this.lastFx = fx;
+    if (turnedOn && !this.settings.soundEnabled) {
+      sidAudio.unlockFromUserGesture();
+      this.applySettings({ soundEnabled: true });
+    }
+  }
+
+  /** A key press is a user gesture: let the browser start the audio context right now. */
+  private unlockOnGesture(code: string): void {
+    if (this.settings.soundEnabled || this.engine.mode !== 'menu') return;
+    if (code === 'F1' || code === 'F3' || code === 'F2' || code === 'F4') sidAudio.unlockFromUserGesture();
   }
 
   // ---------------------------------------------------------------- video
@@ -199,7 +229,8 @@ export class MechanicusScene extends Phaser.Scene {
 
     const special = mapSpecialCode(e.code);
     if (special) {
-      // RESTORE is only wired up (NMI handler) while a table is running: back to the menu.
+      // RESTORE: in a table the original NMI handler returns to the menu; it also closes the
+      // intro and the highscore list.
       if (down && !e.repeat && special === 'restore' && mode !== 'menu') {
         e.preventDefault();
         this.engine.restoreKey();
@@ -210,6 +241,7 @@ export class MechanicusScene extends Phaser.Scene {
     if (down) {
       const keys = mapKeyboardCode(e.code, mode);
       if (!keys) return;
+      this.unlockOnGesture(e.code);
       e.preventDefault(); // F1/F5/F7/Space/Tab must not reach the browser
       if (e.repeat || this.codeKeys.has(e.code)) return;
       this.codeKeys.set(e.code, keys);
@@ -292,6 +324,14 @@ export class MechanicusScene extends Phaser.Scene {
       case 'tap_key':
         if (!this.uiPaused) this.tap(cmd.key, cmd.frames ?? 2);
         break;
+      case 'show_intro':
+        this.releaseEverything();
+        this.engine.showIntro();
+        this.emitState(true);
+        break;
+      case 'reset_highscores':
+        this.engine.resetHighscores();
+        break;
       case 'restore':
         this.engine.restoreKey();
         break;
@@ -307,16 +347,20 @@ export class MechanicusScene extends Phaser.Scene {
         sidAudio.resetChip();
         this.engine.reset();
         this.engine.trainer = { ...this.settings.trainer };
+        this.lastMusic = this.engine.music;
+        this.lastFx = this.engine.fx;
         this.accumulator = 0;
         this.frameDirty = true;
         this.uploadFrame();
         this.emitState(true);
         break;
       case 'set_music':
+        if (cmd.on) sidAudio.unlockFromUserGesture();
         this.engine.setMusic(cmd.on);
         this.emitState(true);
         break;
       case 'set_fx':
+        if (cmd.on) sidAudio.unlockFromUserGesture();
         this.engine.setFx(cmd.on);
         this.emitState(true);
         break;
@@ -363,7 +407,7 @@ export class MechanicusScene extends Phaser.Scene {
   private emitState(force: boolean): void {
     const m = this.engine;
     const mode = m.mode;
-    const key = `${mode}|${this.uiPaused}|${m.table}|${m.players}|${m.music}|${m.fx}`;
+    const key = `${mode}|${this.uiPaused}|${m.table}|${m.players}|${m.music}|${m.fx}|${m.nameEntry}`;
     if (!force && key === this.lastSnapshotKey) return;
     this.lastSnapshotKey = key;
     mechanicusBridge.emitState({
@@ -373,6 +417,7 @@ export class MechanicusScene extends Phaser.Scene {
       players: m.players,
       music: m.music,
       fx: m.fx,
+      nameEntry: m.nameEntry,
       settings: this.settings,
     });
   }

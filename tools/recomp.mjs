@@ -59,6 +59,8 @@ export function traceCode(mem, roots, inRange, stops = new Set()) {
  * @param {Set<number>} [o.stops] jump targets that end the routine (`return` to the engine)
  * @param {Record<number,(def:string)=>string>} [o.hooks] instruction replacements (trainers)
  * @param {Record<number,string>} [o.names] readable names for routines
+ * @param {number[]} [o.yields] wait-loop heads inside main flows: reaching one returns to the
+ *                  engine (`bus.yieldPc`); the engine resumes there next frame (bus.resumers)
  * @param {string} o.exportName   name of the generated bind function
  * @param {string} o.header       comment header
  */
@@ -67,6 +69,7 @@ export function translate(o) {
   const stops = o.stops ?? new Set();
   const hooks = o.hooks ?? {};
   const names = o.names ?? {};
+  const yields = new Set(o.yields ?? []);
   const { ins, fnRoots } = traceCode(mem, o.roots, inRange, stops);
   const roots = [...fnRoots].filter(inRange).sort((p, q) => p - q);
   const rootSet = new Set(roots);
@@ -239,6 +242,7 @@ export function translate(o) {
   }
 
   const terminators = new Set(['rts', 'rti', 'jmp', 'brk']);
+  const resumable = [];
 
   // ---- build each routine -----------------------------------------------------------------
   const out = [];
@@ -266,6 +270,8 @@ export function translate(o) {
         pc += i.len;
       }
     }
+    const myYields = [...yields].filter((y) => members.has(y));
+    for (const y of myYields) targets.add(y);
     const sorted = [...members].sort((p, q) => p - q);
     // Overlapping instruction streams (`bit $xxxx` used to skip a 2-byte instruction): the
     // fall-through address is not the next emitted instruction, so it needs its own label.
@@ -288,7 +294,8 @@ export function translate(o) {
         if (prev && !terminators.has(prev.mn) && sorted[k - 1] + prev.len === pc) body.push(`        pc = ${H(pc)}; continue;`);
         body.push(`      case ${H(pc)}:`);
       }
-      const code = hooks[pc] ? hooks[pc](emit(pc, i, members)) : emit(pc, i, members);
+      let code = hooks[pc] ? hooks[pc](emit(pc, i, members)) : emit(pc, i, members);
+      if (yields.has(pc)) code = `if (resumed) resumed = false; else { bus.yieldPc = ${H(pc)}; return; } ${code}`;
       body.push(`        ${code} // ${hex(pc)}  ${asmText(pc, i)}`);
       if (!terminators.has(i.mn)) {
         const next = pc + i.len;
@@ -302,9 +309,10 @@ export function translate(o) {
     }
     const nm = names[root] ? ` — ${names[root]}` : '';
     out.push(`  /** $${hex(root)}${nm} */`);
-    if (needsSwitch) {
-      out.push(`  function ${fname(root)}(): void {`);
-      out.push(`    let pc = ${H(root)};`);
+    if (myYields.length) resumable.push(root);
+    if (needsSwitch || myYields.length) {
+      out.push(`  function ${fname(root)}(start = ${H(root)}): void {`);
+      out.push('    let pc = start;');
       out.push('    for (;;) {');
       out.push('      switch (pc) {');
       out.push(...body.map((l) => `  ${l}`));
@@ -331,7 +339,8 @@ export function ${exportName}(bus: GameMemory): Record<number, () => void> {
   const io = bus.io;
   const st = bus.stack;
   let a = 0, x = 0, y = 0, c = 0, n = 0, z = 1, v = 0, d = 0, t = 0, u = 0;
-  void st;
+  let resumed = false;
+  void st; void resumed;
   const rd = (addr: number): number => ((addr & 0xf000) === 0xd000 ? io.r(addr) : m[addr]);
   const wr = (addr: number, val: number): void => { if ((addr & 0xf000) === 0xd000) io.w(addr, val); else m[addr] = val; };
   const getP = (): number => (n & 0x80) | (v << 6) | 0x30 | (d << 3) | 4 | (z === 0 ? 2 : 0) | c;
@@ -375,6 +384,7 @@ export function ${exportName}(bus: GameMemory): Record<number, () => void> {
   }
 
 ${out.join('\n')}
+${resumable.map((r) => `  bus.resumers.set(${H(r)}, (pc: number) => { resumed = true; enter(() => ${fname(r)}(pc))(); });`).join('\n')}
 
   return {
 ${roots.map((r) => `    ${H(r)}: enter(${fname(r)}),`).join('\n')}

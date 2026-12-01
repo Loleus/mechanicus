@@ -184,6 +184,15 @@ export class Hardware {
     return x & 0xff;
   }
 
+  /**
+   * Mid-handler display changes on known raster lines (the highscore starfield rewrites the
+   * sprite X positions on 175 lines inside one handler): collected by the engine as extra bands.
+   */
+  marks: DisplayBand[] = [];
+  mark(line: number, mem: Uint8Array): void {
+    this.marks.push(this.snapshot(line, mem));
+  }
+
   /** Display state after a handler: from which line it applies. */
   snapshot(line: number, mem: Uint8Array): DisplayBand {
     const bank = this.bank;

@@ -11,9 +11,11 @@ export interface MechanicusSnapshot {
   /** Table selected in the menu (1..3) — also the table being played. */
   table: number;
   players: number;
-  /** Original menu switches: F1 = MUSIC (title/menu/highscores), F3 = FX (all sound during play). */
+  /** Original menu switches: F1 = MUSIC (menu / highscores), F3 = FX (all sound during play). */
   music: boolean;
   fx: boolean;
+  /** Highscore list: a name is being typed (touch devices get an on-screen keyboard). */
+  nameEntry: boolean;
   settings: MechanicusSettings;
 }
 
@@ -24,6 +26,10 @@ export type MechanicusCommand =
   | { type: 'restore' }
   | { type: 'set_paused'; paused: boolean }
   | { type: 'reset_machine' }
+  /** Title menu: show the original intro again. */
+  | { type: 'show_intro' }
+  /** Restore the original highscore table (TYGER 100000 ...). */
+  | { type: 'reset_highscores' }
   | { type: 'set_music'; on: boolean }
   | { type: 'set_fx'; on: boolean }
   /** Original menu F5 / F7 — only accepted while the menu is shown. */

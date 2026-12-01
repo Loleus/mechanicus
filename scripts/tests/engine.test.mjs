@@ -10,16 +10,32 @@ const { MechanicusEngine } = load('src/mechanicus/logic/mechanicusEngine.ts');
 const { ScreenRenderer, SCREEN_W, SCREEN_H } = load('src/mechanicus/graphics/screenRenderer.ts');
 const { GameMemory } = load('src/mechanicus/logic/memory.ts');
 
-/** Starts a table and launches the ball (F1 = full power) once the table is ready. */
+/** Engine in the title menu, without browser storage. */
+function newEngine(opts = {}) {
+  return new MechanicusEngine({ start: 'menu', highscores: null, ...opts });
+}
+
+/** Starts a table (the same entry SPACE reaches after the menu countdown). */
 function startTable(table, trainer = {}) {
-  const e = new MechanicusEngine();
+  const e = newEngine();
   e.trainer = { infiniteBalls: false, infiniteTime: false, ...trainer };
   e.setTable(table);
-  e.keyDown('SPACE');
-  e.step(); // menu: SPACE starts the table
-  e.keyUp('SPACE');
+  e.step();
+  e.startTable();
   assert.equal(e.mode, 'playing');
+  assert.equal(e.table, table - 1);
   return e;
+}
+
+function steps(e, n) {
+  for (let i = 0; i < n; i++) e.step();
+}
+
+function tapKey(e, k, hold = 3) {
+  e.keyDown(k);
+  steps(e, hold);
+  e.keyUp(k);
+  steps(e, 3);
 }
 
 function run(e, frames, each) {
@@ -41,9 +57,9 @@ function loseOneBall(e) {
 
 test('generated table logic is plain TypeScript (no CPU interpreter in the game)', () => {
   const dir = 'src/mechanicus/logic/generated';
-  for (const f of ['table1.ts', 'table2.ts', 'table3.ts', 'music.ts']) {
+  for (const f of ['table1.ts', 'table2.ts', 'table3.ts', 'music.ts', 'menu.ts', 'highscores.ts']) {
     const src = fs.readFileSync(path.join(dir, f), 'utf8');
-    assert.match(src, /export function bind(Table\d|Music)\(bus: GameMemory\)/);
+    assert.match(src, /export function bind(Table\d|Music|Menu|Highscores)\(bus: GameMemory\)/);
     assert.doesNotMatch(src, /opcode|fetch\(|decode/i);
   }
   assert.equal(fs.existsSync('src/mechanicus/emu'), false, 'no emulator sources');
@@ -106,17 +122,93 @@ test('INFINITE TIME stops the per-second countdown of the time mode', () => {
   }
 });
 
-test('last ball lost -> game over screen with the score, SPACE returns to the menu', () => {
+test('last ball lost -> original GAME OVER / highscore screen, then back to the menu', () => {
   const e = startTable(1);
   e.mem.m[0x1f87] = 1;
   loseOneBall(e);
-  run(e, 400);
-  assert.equal(e.mode, 'gameover');
-  assert.equal(e.lastResults.length, 1);
-  assert.match(e.lastResults[0].score, /^\d{8}$/);
-  e.keyDown('SPACE');
+  assert.equal(e.mode, 'highscores');
+  steps(e, 400);
+  assert.equal(e.mode, 'menu', 'score too low for the best ten: GAME OVER times out to the menu');
+});
+
+test('a best-ten score asks for the name (typed with the C64 keys) and is saved', () => {
+  let saved = null;
+  const e = newEngine({ highscores: { load: () => null, save: (b) => { saved = b; } } });
   e.step();
+  e.startTable();
+  const m = e.mem.m;
+  run(e, 900, (f) => {
+    if (f === 100) e.keyDown('F1');
+    if (f === 104) e.keyUp('F1');
+    // 0020xxxx points (first place) once the last ball is gone (no replay balls any more).
+    if (f > 350 && m[0x1f87] === 0) m[0x1f8f] = 0x20;
+    if (f === 350) {
+      m[0x1f87] = 1; // last ball
+      m[0x52] = 0xce; // into the outlane
+    }
+  });
+  assert.equal(e.mode, 'highscores');
+  for (let i = 0; i < 300 && !e.nameEntry; i++) e.step();
+  assert.equal(e.nameEntry, true);
+  for (const k of ['A', 'B', 'C']) tapKey(e, k);
+  tapKey(e, 'RETURN');
+  steps(e, 60);
   assert.equal(e.mode, 'menu');
+  assert.ok(saved, 'highscores stored');
+  const at = Buffer.from(saved).indexOf(Buffer.from([1, 2, 3, 32]));
+  assert.ok(at >= 0 && at < 8, 'name ABC (screen codes) in the first entry');
+  const again = newEngine({ highscores: { load: () => saved, save() {} } });
+  assert.deepEqual([...again.mem.m.slice(0xfdd2 + at, 0xfdd2 + at + 3)], [1, 2, 3], 'loaded on the next start');
+});
+
+test('intro: plays first, SPACE / RESTORE slides it out into the title menu; I shows it again', () => {
+  const e = new MechanicusEngine({ highscores: null });
+  assert.equal(e.mode, 'intro');
+  steps(e, 60);
+  e.restoreKey();
+  steps(e, 80);
+  assert.equal(e.mode, 'menu');
+  tapKey(e, 'I');
+  assert.equal(e.mode, 'intro');
+  steps(e, 30);
+  tapKey(e, 'SPACE');
+  steps(e, 80);
+  assert.equal(e.mode, 'menu');
+});
+
+test('H in the title menu shows the original best ten; SPACE returns', () => {
+  const e = newEngine();
+  steps(e, 10);
+  tapKey(e, 'H');
+  steps(e, 200);
+  assert.equal(e.mode, 'highscores');
+  assert.ok(e.bands.length > 100, 'starfield raster bands');
+  e.restoreKey();
+  steps(e, 120); // the original fades the music out first
+  assert.equal(e.mode, 'menu');
+});
+
+test('SPACE in the title menu starts the selected table after the original countdown', () => {
+  const e = newEngine();
+  e.setTable(3);
+  steps(e, 10);
+  e.keyDown('SPACE'); steps(e, 3); e.keyUp('SPACE');
+  steps(e, 120);
+  assert.equal(e.mode, 'playing');
+  assert.equal(e.table, 2);
+});
+
+test('the title page cycles the original texts plus the new KEYS page', () => {
+  const e = newEngine();
+  const seen = new Set();
+  for (let i = 0; i < 2400; i++) {
+    e.step();
+    const row = String.fromCharCode(...e.mem.m.slice(0xcd18, 0xcd18 + 480).map((c) => (c & 0x3f) < 27 ? (c & 0x3f) + 64 : (c & 0x3f)));
+    if (/THE KEYS/.test(row)) seen.add('keys');
+    if (/CREDITS/.test(row)) seen.add('credits');
+    if (/WELCOME/.test(row)) seen.add('welcome');
+  }
+  assert.deepEqual([...seen].sort(), ['credits', 'keys', 'welcome']);
 });
 
 test('RESTORE (Esc) leaves the table to the menu', () => {
@@ -127,18 +219,22 @@ test('RESTORE (Esc) leaves the table to the menu', () => {
   assert.equal(e.mode, 'menu');
 });
 
-test('menu keys F1/F3/F5/F7 switch music, FX, players and table', () => {
-  const e = new MechanicusEngine();
+test('sound switches start OFF; menu keys F1/F3/F5/F7 switch music, FX, players and table', () => {
+  const e = newEngine();
+  assert.equal(e.music, false);
+  assert.equal(e.fx, false);
   const tap = (k) => { e.keyDown(k); e.step(); e.keyUp(k); e.step(); };
-  tap('F1'); assert.equal(e.music, false);
-  tap('F3'); assert.equal(e.fx, false);
+  tap('F1'); assert.equal(e.music, true);
+  tap('F3'); assert.equal(e.fx, true);
   tap('F5'); assert.equal(e.players, 2);
   tap('F7'); assert.equal(e.table, 1);
   tap('F7'); tap('F7'); assert.equal(e.table, 0);
 });
 
 test('original music player: menu tune plays, MUSIC OFF mutes it, table FX play in game', () => {
-  const e = new MechanicusEngine();
+  const e = newEngine();
+  e.setMusic(true);
+  e.setFx(true);
   const regs = (frames) => {
     const seen = new Map();
     for (let i = 0; i < frames; i++) {
@@ -157,7 +253,7 @@ test('original music player: menu tune plays, MUSIC OFF mutes it, table FX play 
   const off = regs(20);
   assert.ok([...off.get(0x18)].every((v) => (v & 0x0f) === 0), 'MUSIC OFF sets volume 0');
   e.setMusic(true);
-  e.keyDown('SPACE'); e.step(); e.keyUp('SPACE');
+  e.startTable();
   assert.equal(e.mode, 'playing');
   let writes = 0;
   for (let i = 0; i < 150; i++) {

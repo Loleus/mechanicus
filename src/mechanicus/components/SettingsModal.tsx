@@ -243,6 +243,17 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                 onChange={(v) => mechanicusBridge.send({ type: 'set_table', table: Number(v) })}
               />
             </div>
+            <div className={`mt-3 ${inMenu ? '' : 'pointer-events-none opacity-45'}`}>
+              <button
+                type="button"
+                onClick={() => mechanicusBridge.send({ type: 'reset_highscores' })}
+                className="flex w-full items-center justify-center rounded-md border border-slate-700 bg-slate-900 py-2 transition hover:bg-slate-800"
+                aria-label="Reset highscores"
+                title="Restore the original best ten scores"
+              >
+                <C64BitmapText text="RESET HIGHSCORES" height={9} palette="red" />
+              </button>
+            </div>
             {!inMenu && (
               <div className="mt-2 flex justify-center">
                 <C64BitmapText text="CHANGEABLE IN THE MENU" height={8} palette="muted" />

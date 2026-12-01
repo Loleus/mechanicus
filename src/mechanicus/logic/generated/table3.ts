@@ -9,7 +9,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
   const io = bus.io;
   const st = bus.stack;
   let a = 0, x = 0, y = 0, c = 0, n = 0, z = 1, v = 0, d = 0, t = 0, u = 0;
-  void st;
+  let resumed = false;
+  void st; void resumed;
   const rd = (addr: number): number => ((addr & 0xf000) === 0xd000 ? io.r(addr) : m[addr]);
   const wr = (addr: number, val: number): void => { if ((addr & 0xf000) === 0xd000) io.w(addr, val); else m[addr] = val; };
   const getP = (): number => (n & 0x80) | (v << 6) | 0x30 | (d << 3) | 4 | (z === 0 ? 2 : 0) | c;
@@ -53,8 +54,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
   }
 
   /** $1dad */
-  function f1dad(): void {
-    let pc = 0x1dad;
+  function f1dad(start = 0x1dad): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1dad:
@@ -84,8 +85,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $1dca */
-  function f1dca(): void {
-    let pc = 0x1dca;
+  function f1dca(start = 0x1dca): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1dca:
@@ -129,8 +130,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $1dfc */
-  function f1dfc(): void {
-    let pc = 0x1dfc;
+  function f1dfc(start = 0x1dfc): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1dfc:
@@ -203,8 +204,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $1e59 */
-  function f1e59(): void {
-    let pc = 0x1e59;
+  function f1e59(start = 0x1e59): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1e59:
@@ -253,8 +254,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $1e99 */
-  function f1e99(): void {
-    let pc = 0x1e99;
+  function f1e99(start = 0x1e99): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1e99:
@@ -393,8 +394,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $1f80 */
-  function f1f80(): void {
-    let pc = 0x1f80;
+  function f1f80(start = 0x1f80): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x1f80:
@@ -447,9 +448,50 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
       }
     }
   }
+  /** $1f83 */
+  function f1f83(start = 0x1f83): void {
+    let pc = start;
+    for (;;) {
+      switch (pc) {
+        case 0x1f83:
+          { pc = 0x1fb3; continue; } // 1f83  jmp $1fb3
+        case 0x1fb3:
+          { pc = 0x1fd2; continue; } // 1fb3  jmp $1fd2
+        case 0x1fd2:
+           // 1fd2  sei
+          d = 0; // 1fd3  cld
+          x = n = z = m[0x1f86]; // 1fd4  ldx $1f86
+          a = n = z = 0x00; // 1fd7  lda #$00
+          t = 0x1fa9 + x; m[t] = a; // 1fd9  sta $1fa9,x
+          x = n = z = 0xfe; // 1fdc  ldx #$fe
+          st.length = 0; // 1fde  txs
+          a = n = z = 0x2f; // 1fdf  lda #$2f
+          m[0x00] = a; // 1fe1  sta $00
+          a = n = z = 0x35; // 1fe3  lda #$35
+          m[0x01] = a; // 1fe5  sta $01
+          f2009(); // 1fe7  jsr $2009
+          f2016(); // 1fea  jsr $2016
+          x = n = z = 0x00; // 1fed  ldx #$00
+          ext(0x1500); // 1fef  jsr $1500
+          a = n = z = m[0xb30d]; // 1ff2  lda $b30d
+          if (z !== 0) { pc = 0x1ffc; continue; } // 1ff5  bne $1ffc
+          a = n = z = 0x00; // 1ff7  lda #$00
+          m[0x1511] = a; // 1ff9  sta $1511
+          pc = 0x1ffc; continue;
+        case 0x1ffc:
+          f202a(); // 1ffc  jsr $202a
+          f2223(); // 1fff  jsr $2223
+          f2009(); // 2002  jsr $2009
+           // 2005  cli
+          return; // 2006  jmp $1c00
+          return;
+        default: throw new Error(`bad pc ${pc}`);
+      }
+    }
+  }
   /** $2009 */
-  function f2009(): void {
-    let pc = 0x2009;
+  function f2009(start = 0x2009): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2009:
@@ -482,8 +524,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 2029  rti
   }
   /** $202a */
-  function f202a(): void {
-    let pc = 0x202a;
+  function f202a(start = 0x202a): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x202a:
@@ -601,8 +643,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2106 */
-  function f2106(): void {
-    let pc = 0x2106;
+  function f2106(start = 0x2106): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2106:
@@ -640,8 +682,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $213b */
-  function f213b(): void {
-    let pc = 0x213b;
+  function f213b(start = 0x213b): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x213b:
@@ -686,8 +728,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $217c */
-  function f217c(): void {
-    let pc = 0x217c;
+  function f217c(start = 0x217c): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x217c:
@@ -718,8 +760,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2192 */
-  function f2192(): void {
-    let pc = 0x2192;
+  function f2192(start = 0x2192): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2192:
@@ -761,8 +803,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $21cb */
-  function f21cb(): void {
-    let pc = 0x21cb;
+  function f21cb(start = 0x21cb): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x21cb:
@@ -898,8 +940,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 22b0  rts
   }
   /** $22b1 */
-  function f22b1(): void {
-    let pc = 0x22b1;
+  function f22b1(start = 0x22b1): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x22b1:
@@ -1083,8 +1125,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2426 */
-  function f2426(): void {
-    let pc = 0x2426;
+  function f2426(start = 0x2426): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x240f:
@@ -1146,8 +1188,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2468 */
-  function f2468(): void {
-    let pc = 0x2468;
+  function f2468(start = 0x2468): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2468:
@@ -1227,8 +1269,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $24e9 */
-  function f24e9(): void {
-    let pc = 0x24e9;
+  function f24e9(start = 0x24e9): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x24e9:
@@ -1337,8 +1379,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $25c9 */
-  function f25c9(): void {
-    let pc = 0x25c9;
+  function f25c9(start = 0x25c9): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x25c6:
@@ -1526,8 +1568,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $26e3 */
-  function f26e3(): void {
-    let pc = 0x26e3;
+  function f26e3(start = 0x26e3): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x26e3:
@@ -1598,8 +1640,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2747 */
-  function f2747(): void {
-    let pc = 0x2747;
+  function f2747(start = 0x2747): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2747:
@@ -1635,8 +1677,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2776 */
-  function f2776(): void {
-    let pc = 0x2776;
+  function f2776(start = 0x2776): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2776:
@@ -1670,8 +1712,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $279c */
-  function f279c(): void {
-    let pc = 0x279c;
+  function f279c(start = 0x279c): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x279c:
@@ -1708,8 +1750,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $27c4 */
-  function f27c4(): void {
-    let pc = 0x27c4;
+  function f27c4(start = 0x27c4): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x27c4:
@@ -2026,8 +2068,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a00 */
-  function f2a00(): void {
-    let pc = 0x2a00;
+  function f2a00(start = 0x2a00): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a00:
@@ -2051,8 +2093,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a0d */
-  function f2a0d(): void {
-    let pc = 0x2a0d;
+  function f2a0d(start = 0x2a0d): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a0d:
@@ -2079,8 +2121,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a1a */
-  function f2a1a(): void {
-    let pc = 0x2a1a;
+  function f2a1a(start = 0x2a1a): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a1a:
@@ -2110,8 +2152,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a27 */
-  function f2a27(): void {
-    let pc = 0x2a27;
+  function f2a27(start = 0x2a27): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a27:
@@ -2141,8 +2183,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a34 */
-  function f2a34(): void {
-    let pc = 0x2a34;
+  function f2a34(start = 0x2a34): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a34:
@@ -2169,8 +2211,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a41 */
-  function f2a41(): void {
-    let pc = 0x2a41;
+  function f2a41(start = 0x2a41): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a41:
@@ -2197,8 +2239,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a4e */
-  function f2a4e(): void {
-    let pc = 0x2a4e;
+  function f2a4e(start = 0x2a4e): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a4e:
@@ -2249,8 +2291,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 2a83  rts
   }
   /** $2a84 */
-  function f2a84(): void {
-    let pc = 0x2a84;
+  function f2a84(start = 0x2a84): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a84:
@@ -2275,8 +2317,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2a9e */
-  function f2a9e(): void {
-    let pc = 0x2a9e;
+  function f2a9e(start = 0x2a9e): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2a9e:
@@ -2307,8 +2349,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2ae6 */
-  function f2ae6(): void {
-    let pc = 0x2ae6;
+  function f2ae6(start = 0x2ae6): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2ac6:
@@ -2368,8 +2410,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2b81 */
-  function f2b81(): void {
-    let pc = 0x2b81;
+  function f2b81(start = 0x2b81): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2b18:
@@ -2466,8 +2508,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2bee */
-  function f2bee(): void {
-    let pc = 0x2bee;
+  function f2bee(start = 0x2bee): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2bc2:
@@ -2509,8 +2551,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2c1e */
-  function f2c1e(): void {
-    let pc = 0x2c1e;
+  function f2c1e(start = 0x2c1e): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2c1d:
@@ -2607,8 +2649,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2cb4 */
-  function f2cb4(): void {
-    let pc = 0x2cb4;
+  function f2cb4(start = 0x2cb4): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2405:
@@ -2753,8 +2795,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2d95 */
-  function f2d95(): void {
-    let pc = 0x2d95;
+  function f2d95(start = 0x2d95): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2405:
@@ -2783,8 +2825,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2db8 */
-  function f2db8(): void {
-    let pc = 0x2db8;
+  function f2db8(start = 0x2db8): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2405:
@@ -2826,8 +2868,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2dfa */
-  function f2dfa(): void {
-    let pc = 0x2dfa;
+  function f2dfa(start = 0x2dfa): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2405:
@@ -2869,8 +2911,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2e2e */
-  function f2e2e(): void {
-    let pc = 0x2e2e;
+  function f2e2e(start = 0x2e2e): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2405:
@@ -2907,8 +2949,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 2e59  rts
   }
   /** $2e5a */
-  function f2e5a(): void {
-    let pc = 0x2e5a;
+  function f2e5a(start = 0x2e5a): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2e5a:
@@ -3019,8 +3061,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2f00 */
-  function f2f00(): void {
-    let pc = 0x2f00;
+  function f2f00(start = 0x2f00): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2f00:
@@ -3460,8 +3502,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $2f80 */
-  function f2f80(): void {
-    let pc = 0x2f80;
+  function f2f80(start = 0x2f80): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x2f80:
@@ -3901,8 +3943,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3000 */
-  function f3000(): void {
-    let pc = 0x3000;
+  function f3000(start = 0x3000): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3000:
@@ -4195,8 +4237,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3256 */
-  function f3256(): void {
-    let pc = 0x3256;
+  function f3256(start = 0x3256): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3256:
@@ -4291,8 +4333,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3301 */
-  function f3301(): void {
-    let pc = 0x3301;
+  function f3301(start = 0x3301): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3301:
@@ -4348,8 +4390,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3359 */
-  function f3359(): void {
-    let pc = 0x3359;
+  function f3359(start = 0x3359): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3359:
@@ -4455,8 +4497,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3412 */
-  function f3412(): void {
-    let pc = 0x3412;
+  function f3412(start = 0x3412): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3412:
@@ -4506,8 +4548,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 3454  rts
   }
   /** $3455 */
-  function f3455(): void {
-    let pc = 0x3455;
+  function f3455(start = 0x3455): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3455:
@@ -4651,8 +4693,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3534 */
-  function f3534(): void {
-    let pc = 0x3534;
+  function f3534(start = 0x3534): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3533:
@@ -4748,8 +4790,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 3658  rts
   }
   /** $3659 */
-  function f3659(): void {
-    let pc = 0x3659;
+  function f3659(start = 0x3659): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3659:
@@ -4827,8 +4869,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 36bd  rts
   }
   /** $36be */
-  function f36be(): void {
-    let pc = 0x36be;
+  function f36be(start = 0x36be): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x36be:
@@ -4865,8 +4907,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $36ff */
-  function f36ff(): void {
-    let pc = 0x36ff;
+  function f36ff(start = 0x36ff): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x36ff:
@@ -4914,8 +4956,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3741 */
-  function f3741(): void {
-    let pc = 0x3741;
+  function f3741(start = 0x3741): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3741:
@@ -4975,8 +5017,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3792 */
-  function f3792(): void {
-    let pc = 0x3792;
+  function f3792(start = 0x3792): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3792:
@@ -5033,8 +5075,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $37e2 */
-  function f37e2(): void {
-    let pc = 0x37e2;
+  function f37e2(start = 0x37e2): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x37e2:
@@ -5091,8 +5133,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3832 */
-  function f3832(): void {
-    let pc = 0x3832;
+  function f3832(start = 0x3832): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3832:
@@ -5150,8 +5192,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3885 */
-  function f3885(): void {
-    let pc = 0x3885;
+  function f3885(start = 0x3885): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3885:
@@ -5630,8 +5672,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3b9d */
-  function f3b9d(): void {
-    let pc = 0x3b9d;
+  function f3b9d(start = 0x3b9d): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3b9d:
@@ -5717,8 +5759,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     return; // 3c01  rts
   }
   /** $3c02 */
-  function f3c02(): void {
-    let pc = 0x3c02;
+  function f3c02(start = 0x3c02): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3c02:
@@ -5755,8 +5797,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     f3c29(); return;
   }
   /** $3c29 */
-  function f3c29(): void {
-    let pc = 0x3c29;
+  function f3c29(start = 0x3c29): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3c29:
@@ -5827,8 +5869,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3c47 */
-  function f3c47(): void {
-    let pc = 0x3c47;
+  function f3c47(start = 0x3c47): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3c47:
@@ -5924,8 +5966,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3cda */
-  function f3cda(): void {
-    let pc = 0x3cda;
+  function f3cda(start = 0x3cda): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3cda:
@@ -5962,8 +6004,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     f3d01(); return;
   }
   /** $3d01 */
-  function f3d01(): void {
-    let pc = 0x3d01;
+  function f3d01(start = 0x3d01): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3cd6:
@@ -6033,8 +6075,8 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
   /** $3db3 */
-  function f3db3(): void {
-    let pc = 0x3db3;
+  function f3db3(start = 0x3db3): void {
+    let pc = start;
     for (;;) {
       switch (pc) {
         case 0x3db0:
@@ -6107,6 +6149,7 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     }
   }
 
+
   return {
     0x1dad: enter(f1dad),
     0x1dca: enter(f1dca),
@@ -6114,6 +6157,7 @@ export function bindTable3(bus: GameMemory): Record<number, () => void> {
     0x1e59: enter(f1e59),
     0x1e99: enter(f1e99),
     0x1f80: enter(f1f80),
+    0x1f83: enter(f1f83),
     0x2009: enter(f2009),
     0x2016: enter(f2016),
     0x2027: enter(f2027),

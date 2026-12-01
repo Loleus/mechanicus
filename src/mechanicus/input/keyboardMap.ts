@@ -4,7 +4,8 @@
 import type { C64Key } from './c64Keys';
 import type { GameMode } from '../logic/mechanicusEngine';
 
-/** Special actions that are not plain C64 keys. */
+/** Special actions that are not plain C64 keys (Esc / PageUp = RESTORE: back to the menu,
+ * closes the intro and the highscore list). */
 export type SpecialAction = 'restore';
 
 const BASE: Record<string, readonly C64Key[]> = {
@@ -58,8 +59,15 @@ const PLAYING: Record<string, readonly C64Key[]> = {
   ArrowDown: ['SPACE'], // nudge
 };
 
+/** Intro: Enter closes it like SPACE (Esc too, see mapSpecialCode). */
+const INTRO: Record<string, readonly C64Key[]> = {
+  Enter: ['SPACE'],
+  NumpadEnter: ['SPACE'],
+};
+
 export function mapKeyboardCode(code: string, mode: GameMode): readonly C64Key[] | null {
   if (mode === 'playing' && PLAYING[code]) return PLAYING[code];
+  if (mode === 'intro' && INTRO[code]) return INTRO[code];
   return BASE[code] ?? null;
 }
 

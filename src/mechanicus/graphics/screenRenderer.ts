@@ -44,9 +44,8 @@ export function paletteRgba(name: PaletteName): Uint32Array {
 }
 
 export interface SpriteOffset {
-  /** Sub-frame displacement of a sprite (SMOOTH MOTION), in pixels. */
+  /** Sub-frame horizontal displacement of a sprite, in pixels. */
   dx: number;
-  dy: number;
 }
 
 export class ScreenRenderer {
@@ -57,6 +56,9 @@ export class ScreenRenderer {
   private readonly occ = new Int8Array(SCREEN_W);
   private readonly sprCol = new Uint32Array(SCREEN_W);
   private readonly sprPri = new Uint8Array(SCREEN_W);
+  /** Sprite DMA state per sprite: current row (0..20) or -1 when idle; Y-expansion toggle. */
+  private readonly sprRow = new Int8Array(8);
+  private readonly sprExp = new Uint8Array(8);
 
   setPalette(name: PaletteName): void {
     this.palette = paletteRgba(name);
@@ -71,6 +73,8 @@ export class ScreenRenderer {
   render(mem: Uint8Array, colorRam: Uint8Array, bands: readonly DisplayBand[], offsets?: readonly (SpriteOffset | null)[]): void {
     let bi = 0;
     let vcBase = 0, rc = 0, display = 0, vBorder = 1;
+    const sprRow = this.sprRow, sprExp = this.sprExp;
+    sprRow.fill(-1);
     for (let L = 0; L < LAST_LINE; L++) {
       while (bi + 1 < bands.length && bands[bi + 1].line <= L) bi++;
       const b = bands[bi];
@@ -92,13 +96,24 @@ export class ScreenRenderer {
       // Vertical border flip-flop (opening the lower border needs RSEL switched before `bot`).
       if (L === bot) vBorder = 1;
       else if (L === top && den) vBorder = 0;
-      if (L < FIRST_LINE) continue;
-      this.renderLine(mem, colorRam, b, L - FIRST_LINE, L, vc, prc, disp, !vBorder, offsets);
+      // Sprite DMA: a sprite starts on the line after its Y position matches the raster line
+      // and then shows 21 rows whatever happens to the Y register meanwhile (as on the VIC-II;
+      // the highscore starfield reuses two sprites every 21 lines this way).
+      for (let s = 0; s < 8; s++) {
+        if (!((v[0x15] >> s) & 1)) { sprRow[s] = -1; continue; }
+        if (sprRow[s] < 0 && v[1 + s * 2] === ((L - 1) & 0xff)) { sprRow[s] = 0; sprExp[s] = 0; }
+      }
+      if (L >= FIRST_LINE) this.renderLine(mem, colorRam, b, L - FIRST_LINE, vc, prc, disp, !vBorder, offsets);
+      for (let s = 0; s < 8; s++) {
+        if (sprRow[s] < 0) continue;
+        if ((v[0x17] >> s) & 1) { sprExp[s] ^= 1; if (sprExp[s]) continue; }
+        if (++sprRow[s] >= 21) sprRow[s] = -1;
+      }
     }
   }
 
   private renderLine(
-    mem: Uint8Array, colorRam: Uint8Array, b: DisplayBand, y: number, L: number,
+    mem: Uint8Array, colorRam: Uint8Array, b: DisplayBand, y: number,
     vc: number, rc: number, display: number, inY: boolean, offsets?: readonly (SpriteOffset | null)[],
   ): void {
     const v = b.vic;
@@ -192,14 +207,7 @@ export class ScreenRenderer {
       for (let s = 0; s < 8; s++) {
         if (!(sprOn & (1 << s))) continue;
         const off = offsets?.[s];
-        const yexp = (v[0x17] >> s) & 1;
-        const sy = v[1 + s * 2] + (off ? off.dy : 0);
-        let dy = -1;
-        const h = 21 << yexp;
-        for (const cand of [sy, sy + 256]) {
-          const dd = Math.floor(L - 1 - cand);
-          if (dd >= 0 && dd < h) { dy = dd >> yexp; break; }
-        }
+        const dy = this.sprRow[s];
         if (dy < 0) continue;
         const sx = Math.round((v[s * 2] | (((v[0x10] >> s) & 1) << 8)) + (off ? off.dx : 0));
         const xexp = (v[0x1d] >> s) & 1;
