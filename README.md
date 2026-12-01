@@ -163,9 +163,9 @@ słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuj
 - `ScreenRenderer` rysuje linia po linii oryginalną bitmapę multicolor stołu, sprite'y (kulka, flippery,
   cele) i napisy w otwartej dolnej ramce („GET READY PLAYER 1”). Te napisy pochodzą z innego banku pamięci
   wideo. Stan rejestrów jest zapisywany po każdej procedurze rastrowej, więc podziały ekranu są zachowane.
-- Palety **Pepto**, **Colodore** i **VICE**. Do wyboru pełna ramka PAL 384×272 albo przycięta 352×232.
+- Palety **Pepto**, **Colodore** i **VICE**. Domyślnie obraz bez pustej ramki (320×220: ekran gry i 20 linii dolnej ramki z komunikatami stołu), jak w WOZZLE wypełnia całą wysokość okna; w opcjach można włączyć pełną ramkę PAL 384×272.
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
-- Stoły, menu i highscores zajmują **całą wysokość okna** (jak w WOZZLE). Nagłówek z przyciskami jest
+- Stoły, menu i highscores zajmują **całą wysokość okna** bez pustej górnej ramki (jak w WOZZLE). Nagłówek jest
   przezroczysty i unosi się nad ramką; logo jest teraz na karcie ekranu tytułowego.
 - Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`).
 - Sekcja **MENU** w opcjach ustawia liczbę graczy (1–4) i stół (1–3).

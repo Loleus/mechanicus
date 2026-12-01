@@ -37,12 +37,14 @@ test('table controls: both SHIFTs are flippers, F1 launches, SPACE nudges, Esc =
   assert.equal(mapKeyboardCode('F9', 'playing'), null); // reserved for pause
 });
 
-test('screen layout keeps square pixels, snaps to integers and honours reserved bars', () => {
-  const a = computeScreenLayout(1450, 960, TRIMMED_BORDER); // 4.14x → snaps to 4x
-  assert.equal(a.scale, 4);
-  assert.equal(a.height, 928);
-  const hd = computeScreenLayout(1920, 1080, TRIMMED_BORDER); // 4.66x: 4x would lose 14 %
+test('screen layout keeps square pixels, fills the full height (no top border) and honours reserved bars', () => {
+  assert.deepEqual(TRIMMED_BORDER, { cropX: 32, cropY: 32, width: 320, height: 220 });
+  const a = computeScreenLayout(1450, 960, TRIMMED_BORDER); // 4.36x: no shrinking to 4x
+  assert.ok(Math.abs(a.height - 960) < 1e-9 && a.y === 0);
+  const hd = computeScreenLayout(1920, 1080, TRIMMED_BORDER);
   assert.ok(Math.abs(hd.height - 1080) < 1e-9);
+  const exact = computeScreenLayout(1280, 880, TRIMMED_BORDER); // exactly 4x
+  assert.equal(exact.scale, 4);
   const b = computeScreenLayout(390, 844, FULL_BORDER, 44, 200);
   assert.ok(b.width <= 390 && b.y >= 44 && b.y + b.height <= 844 - 200);
   const c = computeScreenLayout(1000, 700, FULL_BORDER);
