@@ -28,7 +28,7 @@ function ToggleRow({
         disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
       }`}
     >
-      <C64BitmapText text={label} height={11} palette={disabled ? 'muted' : checked ? palette : 'white'} />
+      <C64BitmapText text={label} height={13} palette={disabled ? 'muted' : checked ? palette : 'white'} />
       <input
         type="checkbox"
         checked={disabled ? false : checked}
@@ -45,11 +45,13 @@ function Choice<T extends string>({
   options,
   onChange,
   label,
+  height = 9,
 }: {
   value: T;
   options: ReadonlyArray<readonly [T, string]>;
   onChange: (v: T) => void;
   label: string;
+  height?: number;
 }) {
   return (
     <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="group" aria-label={label}>
@@ -64,7 +66,7 @@ function Choice<T extends string>({
             value === v ? 'border-[#75cec8] bg-[#163644] hover:bg-[#1d4658]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
           }`}
         >
-          <C64BitmapText text={text} height={8} palette={value === v ? 'cyan' : 'muted'} />
+          <C64BitmapText text={text} height={height} palette={value === v ? 'cyan' : 'muted'} />
         </button>
       ))}
     </div>
@@ -75,7 +77,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="rounded-lg border border-slate-800 bg-[#060a14] p-2.5">
       <div className="mb-2 flex items-center justify-center">
-        <C64BitmapText text={title} height={14} palette="yellow" />
+        <C64BitmapText text={title} height={16} palette="yellow" />
       </div>
       {children}
     </div>
@@ -123,21 +125,21 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
         aria-label="Options"
       >
         <div className="mb-3 flex items-center justify-between gap-2">
-          <C64BitmapText text="OPTIONS" height={18} palette="yellow" />
+          <C64BitmapText text="OPTIONS" height={20} palette="yellow" />
           <button
             type="button"
             onClick={onClose}
             className="flex items-center justify-center rounded border border-slate-700 bg-slate-800 px-1.5 py-1 hover:bg-slate-700"
             aria-label="Close Options"
           >
-            <C64BitmapText text="CLOSE" height={9} palette="white" />
+            <C64BitmapText text="CLOSE" height={10} palette="white" />
           </button>
         </div>
 
         <div className="space-y-2">
           <Section title="GRAPHIC">
             <div className="mb-2">
-              <div className="mb-1"><C64BitmapText text="PALETTE" height={9} palette="white" /></div>
+              <div className="mb-1"><C64BitmapText text="PALETTE" height={10} palette="white" /></div>
               <Choice
                 label="C64 palette"
                 value={settings.palette}
@@ -152,8 +154,8 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                 <ToggleRow label="ANTIALIASING" checked={settings.crtAntialiasing} onChange={(crtAntialiasing) => update({ crtAntialiasing })} />
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <C64BitmapText text="RASTER WIDTH" height={9} palette="white" />
-                    <C64BitmapText text={`${settings.crtRasterWidth.toFixed(1)}X`} height={9} palette="cyan" />
+                    <C64BitmapText text="RASTER WIDTH" height={10} palette="white" />
+                    <C64BitmapText text={`${settings.crtRasterWidth.toFixed(1)}X`} height={10} palette="cyan" />
                   </div>
                   <input
                     type="range" min={0.5} max={2.5} step={0.1} value={settings.crtRasterWidth}
@@ -163,8 +165,8 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                 </div>
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <C64BitmapText text="CRT INTENSITY" height={9} palette="white" />
-                    <C64BitmapText text={`${Math.round(settings.crtIntensity * 100)}%`} height={9} palette="yellow" />
+                    <C64BitmapText text="CRT INTENSITY" height={10} palette="white" />
+                    <C64BitmapText text={`${Math.round(settings.crtIntensity * 100)}%`} height={10} palette="yellow" />
                   </div>
                   <input
                     type="range" min={0} max={1} step={0.05} value={settings.crtIntensity}
@@ -174,6 +176,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                 </div>
                 <Choice
                   label="CRT display color"
+                  height={10}
                   value={settings.crtColorMode}
                   options={[['color', 'COLOR'], ['bw', 'B/W'], ['mono', 'MONO']] as const}
                   onChange={(mode) => update({ crtColorMode: mode, ...CRT_MODE_DEFAULTS[mode] })}
@@ -225,7 +228,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
           <Section title="MENU">
             <div className={inMenu ? '' : 'pointer-events-none opacity-45'} aria-disabled={!inMenu}>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <C64BitmapText text="PLAYERS (F5)" height={9} palette="white" />
+                <C64BitmapText text="PLAYERS (F5)" height={10} palette="white" />
               </div>
               <Choice
                 label="Players"
@@ -234,7 +237,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                 onChange={(v) => mechanicusBridge.send({ type: 'set_players', count: Number(v) })}
               />
               <div className="mt-2 mb-1 flex items-center justify-between gap-2">
-                <C64BitmapText text="TABLE (F7)" height={9} palette="white" />
+                <C64BitmapText text="TABLE (F7)" height={10} palette="white" />
               </div>
               <Choice
                 label="Table"
@@ -256,17 +259,19 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
             </div>
             {!inMenu && (
               <div className="mt-2 flex justify-center">
-                <C64BitmapText text="CHANGEABLE IN THE MENU" height={8} palette="muted" />
+                <C64BitmapText text="CHANGEABLE IN THE MENU" height={9} palette="muted" />
               </div>
             )}
           </Section>
 
           <Section title="CONTROLS">
-            <div className="flex items-center justify-between gap-2 py-1">
-              <C64BitmapText text="TOUCH BUTTONS" height={11} palette="white" />
-              <div className="w-40">
+            {/* Wraps onto two lines on narrow phones instead of clipping the OFF button. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+              <C64BitmapText text="TOUCH BUTTONS" height={13} palette="white" />
+              <div className="ml-auto w-44 shrink-0">
                 <Choice
                   label="Touch buttons"
+                  height={10}
                   value={settings.touchControls}
                   options={[['auto', 'AUTO'], ['on', 'ON'], ['off', 'OFF']] as const}
                   onChange={(touchControls) => update({ touchControls })}
@@ -304,7 +309,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
               }`}
               aria-label="Restart game"
             >
-              <C64BitmapText text={confirmReset ? 'CONFIRM?' : 'RESTART GAME'} height={8} palette={confirmReset ? 'white' : 'muted'} />
+              <C64BitmapText text={confirmReset ? 'CONFIRM?' : 'RESTART GAME'} height={9} palette={confirmReset ? 'white' : 'muted'} />
             </button>
           </div>
         </div>
