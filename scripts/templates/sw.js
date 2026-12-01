@@ -8,7 +8,7 @@
    Każda wersja ma własną pamięć `inwazja-<BUILD>`, więc strona nigdy nie miesza plików dwóch wersji.
    Wszystkie adresy są względne wobec tego pliku — działa pod dowolnym adresem i w podkatalogu. */
 const BUILD = '__BUILD__';
-const CACHE_PREFIX = 'wozzle-';
+const CACHE_PREFIX = 'mechanicus-';
 const CACHE = CACHE_PREFIX + BUILD;
 const ASSETS = ['__ASSETS__'];
 const SHELL = './index.html';

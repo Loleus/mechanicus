@@ -8,4 +8,4 @@ for (const [file, size, maskable] of [
   ['icon-512.png', 512, false], ['icon-maskable-512.png', 512, true],
 ]) await fs.writeFile(new URL(file, dir), iconPng(size, maskable));
 await fs.writeFile(new URL('icon.svg', dir), iconSvg());
-console.log('WOZZLE logo icons generated in public/icons/');
+console.log('MECHANICUS logo icons generated in public/icons/');

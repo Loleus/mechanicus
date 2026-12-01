@@ -6,7 +6,7 @@ import { iconPng, iconSvg } from './icons.mjs';
 
 const THEME_COLOR = '#05070d';
 const BACKGROUND_COLOR = '#05070d';
-const SHORT_NAME = 'WOZZLE';
+const SHORT_NAME = 'MECHANICUS';
 
 const ICONS = [
   { file: 'icons/icon-192.png', size: 192, maskable: false, purpose: 'any' },
@@ -56,7 +56,7 @@ export async function addPwa(html, outDir) {
     background_color: BACKGROUND_COLOR,
     theme_color: THEME_COLOR,
     categories: ['games'],
-    screenshots: [{ src: './screen.jpg', sizes: '1920x1080', type: 'image/jpeg', form_factor: 'wide', label: 'WOZZLE main menu' }],
+    screenshots: [{ src: './screen.jpg', sizes: '1920x1080', type: 'image/jpeg', form_factor: 'wide', label: 'MECHANICUS menu and table 1' }],
     icons: [
       ...ICONS.map((icon) => ({
         src: icon.file,

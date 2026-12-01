@@ -6,7 +6,7 @@
    2. Nowy worker instaluje się sam, przejmuje stronę i usuwa starą pamięć.
    3. Stronę przeładowujemy dopiero w bezpiecznej scenie (menu). Rozgrywka nie ma zapisu stanu,
       więc przeładowanie w trakcie fali zniszczyłoby grę — wtedy czekamy na powrót do menu.
-   Aktualną scenę wystawia createGame jako <html data-scene> i zdarzenie `wozzle:scene`. */
+   Aktualną scenę wystawia src/App.tsx jako <html data-scene> i zdarzenie `mechanicus:scene`. */
 (function () {
   'use strict';
 
@@ -53,7 +53,7 @@
     applyUpdate();
   });
 
-  window.addEventListener('wozzle:scene', applyUpdate);
+  window.addEventListener('mechanicus:scene', applyUpdate);
   window.addEventListener('online', function () {
     checkForUpdate(false);
   });

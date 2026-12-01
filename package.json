@@ -1,5 +1,5 @@
 {
-  "name": "wozzle-c64-pwa",
+  "name": "mechanicus-c64-pwa",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -8,6 +8,8 @@
     "test": "node --test scripts/tests/*.test.mjs",
     "build": "vite build",
     "generate:icons": "node scripts/generate-icons.mjs",
+    "data": "node tools/build-data.mjs",
+    "data:logo": "node tools/build-logo.mjs && node scripts/generate-icons.mjs",
     "preview": "vite preview",
     "build:pwa": "node scripts/build.mjs pwa",
     "build:yandex": "node scripts/build.mjs yandex",
@@ -36,5 +38,5 @@
     "vite": "^7.3.7",
     "vite-plugin-singlefile": "2.3.0"
   },
-  "description": "WOZZLE (C64) - Authentic Logic Puzzle Game in React + Vite + Phaser 3 (Mobile & PWA)"
+  "description": "MECHANICUS (C64, 1991) - the original pinball running on an embedded C64 in React + Vite + Phaser 3 + WebSid (Mobile & PWA)"
 }
