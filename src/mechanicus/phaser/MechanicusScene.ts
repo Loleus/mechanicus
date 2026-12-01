@@ -9,6 +9,7 @@ import { sidAudio } from '../audio/sidAudio';
 import { PAL_FPS, SCREEN_H, SCREEN_W, type C64Key } from '../emu/c64';
 import { MechanicusMachine, type MachineMode } from '../emu/mechanicusMachine';
 import { CrtOverlay } from '../graphics/crtShader';
+import { blendFrames } from '../graphics/frameBlend';
 import { mapKeyboardCode, mapSpecialCode } from '../input/keyboardMap';
 import { loadSettings, saveSettings, type MechanicusSettings } from '../settings';
 import { mechanicusBridge, type MechanicusCommand } from './MechanicusBridge';
@@ -36,6 +37,9 @@ export class MechanicusScene extends Phaser.Scene {
   private uiPaused = false;
   private hidden = false;
   private frameDirty = true;
+  /** Previous emulated frame (for SMOOTH MOTION frame blending) and the last blend weight shown. */
+  private readonly prevFrame = new Uint32Array(SCREEN_W * SCREEN_H);
+  private shownBlend = -1;
 
   /** Reference counts per C64 key (several PC keys / touch buttons may hold the same key). */
   private readonly held = new Map<C64Key, number>();
@@ -124,25 +128,36 @@ export class MechanicusScene extends Phaser.Scene {
     }
     this.accumulator += Math.min(delta, 250);
     let frames = 0;
+    const smooth = this.settings.smoothMotion;
     while (this.accumulator >= FRAME_MS && frames < MAX_CATCHUP_FRAMES) {
       this.accumulator -= FRAME_MS;
+      if (smooth) this.prevFrame.set(this.machine.c64.frame);
       sidAudio.pushFrame(this.machine.runFrame());
       frames++;
       if (this.deferredRelease.size) this.flushDeferredReleases();
     }
     if (frames === MAX_CATCHUP_FRAMES) this.accumulator = Math.min(this.accumulator, FRAME_MS);
-    if (frames > 0) {
-      this.frameDirty = true;
-      this.uploadFrame();
-      this.emitState(false);
+    if (frames > 0) this.frameDirty = true;
+    if (smooth) {
+      // Show the display refresh's position between the last two emulated frames (quantised so
+      // an unchanged weight does not re-upload the texture).
+      const t = Math.round((this.accumulator / FRAME_MS) * 16) / 16;
+      if (t !== this.shownBlend) { this.shownBlend = t; this.frameDirty = true; }
     }
+    if (frames > 0 || this.frameDirty) this.uploadFrame();
+    if (frames > 0) this.emitState(false);
   }
 
   // ---------------------------------------------------------------- video
   private uploadFrame(): void {
     if (!this.frameDirty) return;
     this.frameDirty = false;
-    new Uint32Array(this.imageData.data.buffer).set(this.machine.c64.frame);
+    const pixels = new Uint32Array(this.imageData.data.buffer);
+    if (this.settings.smoothMotion && this.shownBlend >= 0) {
+      blendFrames(this.prevFrame, this.machine.c64.frame, this.shownBlend, pixels);
+    } else {
+      pixels.set(this.machine.c64.frame);
+    }
     this.texture.context.putImageData(this.imageData, 0, 0);
     this.texture.refresh();
   }
@@ -330,6 +345,13 @@ export class MechanicusScene extends Phaser.Scene {
     if (this.machine.mode === 'playing') this.machine.applyTrainers();
     if (next.palette !== prev.palette) {
       this.machine.setPalette(next.palette);
+    }
+    if (next.smoothMotion !== prev.smoothMotion || next.palette !== prev.palette) {
+      // Avoid blending against a stale frame (other palette / not tracked while disabled).
+      this.prevFrame.set(this.machine.c64.frame);
+      this.shownBlend = -1;
+      this.frameDirty = true;
+      this.uploadFrame();
     }
     sidAudio.setAudioConfig(next.soundEnabled, next.sidProfile);
     this.relayout();

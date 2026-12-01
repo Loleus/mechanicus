@@ -4,6 +4,9 @@
 // - VIC-II: raster IRQ, badline cycle stealing, text / multicolour / ECM / bitmap modes,
 //   hires + multicolour sprites with priorities, expansion and collisions, per-line register
 //   latching (enough for the raster splits used by the intro, menu, tables and highscores).
+//   Sprites follow the real VIC-II sequencer (DMA/MCBASE/Y-expansion flip-flop, Y compare at
+//   cycle 55, display from the line after the match) and steal CPU cycles for their fetches —
+//   the GAME OVER starfield re-triggers sprites 6/7 every 21 lines with cycle-exact code.
 // - CIA 1/2: timers, IRQ/NMI, keyboard matrix (forward and reverse scan), joysticks.
 // - SID: registers are not synthesised here; every write is captured per frame and streamed to
 //   the cycle-accurate WebSid WASM core (audio/sidAudio.ts).
@@ -20,7 +23,12 @@ const LINES_PER_FRAME = 312;
 const CYCLES_PER_LINE = 63;
 /** CPU cycle within a line at which its visible pixels are latched (see stepLine). */
 const RENDER_CYCLE = 52;
-const BADLINE_RENDER_CYCLE = 12;
+const BADLINE_RENDER_CYCLE = 11;
+/** CPU cycles left on a bad line: 1-11 and 55-63 (the VIC owns the bus from cycle 12 to 54). */
+const BADLINE_CPU_CYCLES = 20;
+/** CPU cycle at which the VIC compares sprite Y (cycle 55; after the stall on a bad line). */
+const SPRITE_CHECK_CYCLE = 55;
+const BADLINE_SPRITE_CHECK_CYCLE = 11;
 /** PAL C64 frame rate: 985248 Hz / (312 * 63). */
 export const PAL_FPS = 985248 / (LINES_PER_FRAME * CYCLES_PER_LINE);
 
@@ -111,6 +119,22 @@ export class C64 {
   private readonly sprOcc = new Int8Array(SCREEN_W);
   private readonly sprCol = new Uint32Array(SCREEN_W);
   private readonly sprPri = new Uint8Array(SCREEN_W);
+  // VIC-II sprite sequencer state.
+  private readonly sprDma = new Uint8Array(8);
+  private readonly sprMcBase = new Uint8Array(8);
+  private readonly sprExpFF = new Uint8Array(8).fill(1);
+  /** Sprite data row (0-20) shown on the current line, -1 = sprite not displayed. */
+  private readonly sprRow = new Int8Array(8).fill(-1);
+  /** CPU cycles taken by sprite fetches at the start / end of the current line. */
+  private stealStart = 0;
+  /** Vertical border flip-flop: set on the bottom compare line, cleared on the top one (with DEN). */
+  private vBorder = 1;
+  /** VIC video counters (VCBASE, RC) and display/idle state, see renderLine. */
+  private vcBase = 0;
+  private rc = 0;
+  private displayState = 0;
+  private curBadLine = false;
+  private stealEnd = 0;
 
   constructor(palette: PaletteName = 'pepto') {
     this.kernalStub[0x1f00] = 0x40; // $ff00: RTI for stray interrupts while the stub is mapped
@@ -133,6 +157,11 @@ export class C64 {
     this.ram[0x02a6] = 1; // KERNAL PAL/NTSC flag: PAL
     this.vicIrq = 0;
     this.raster = 0;
+    this.sprDma.fill(0); this.sprMcBase.fill(0); this.sprExpFF.fill(1); this.sprRow.fill(-1);
+    this.stealStart = this.stealEnd = 0;
+    this.vBorder = 1;
+    this.vcBase = this.rc = this.displayState = 0;
+    this.curBadLine = false;
     this.frameCount = 0;
     this.keyMatrix.fill(0xff);
     this.sidWrites = [];
@@ -207,6 +236,8 @@ export class C64 {
     if (a < 0xd400) {
       const r = a & 0x3f;
       if (r === 0x19) { this.vicIrq &= ~v & 0x0f; return; }
+      // The Y-expansion flip-flop stays set while the sprite's $d017 bit is clear.
+      if (r === 0x17) for (let s = 0; s < 8; s++) if (!((v >> s) & 1)) this.sprExpFF[s] = 1;
       this.vic[r] = v;
       return;
     }
@@ -286,17 +317,24 @@ export class C64 {
     if (this.raster === cmpLine) this.vicIrq |= 1;
     let budget = CYCLES_PER_LINE;
     const badLine = (vic[0x11] & 0x10) && this.raster >= 0x30 && this.raster <= 0xf7 && (this.raster & 7) === (vic[0x11] & 7);
-    if (badLine) budget = 23;
+    if (badLine) budget = BADLINE_CPU_CYCLES;
+    this.curBadLine = !!badLine;
+    this.spriteLineStart();
+    const stealStart = this.stealStart;
+    budget = Math.max(1, budget - stealStart - this.stealEnd);
     const target = cpu.cycles + budget;
     // The visible part of a line is drawn from the register state at the end of the display
     // window (~cycle 52; on a bad line the CPU only gets ~12 cycles before the VIC stalls it).
     // Writes after that point belong to the next line — e.g. the menu switches charset/multicolor
     // at the end of line 202, timed with NOPs to land in the right border.
-    const renderAt = cpu.cycles + (badLine ? BADLINE_RENDER_CYCLE : RENDER_CYCLE);
+    const renderAt = cpu.cycles + Math.max(0, (badLine ? BADLINE_RENDER_CYCLE : RENDER_CYCLE) - stealStart);
+    const spriteAt = cpu.cycles + Math.max(0, (badLine ? BADLINE_SPRITE_CHECK_CYCLE : SPRITE_CHECK_CYCLE) - stealStart);
     let rendered = false;
+    let spritesChecked = false;
     const traps = this.traps;
     while (cpu.cycles < target) {
       if (!rendered && cpu.cycles >= renderAt) { this.renderLine(this.raster); rendered = true; }
+      if (!spritesChecked && cpu.cycles >= spriteAt) { this.spriteLineCheck(); spritesChecked = true; }
       if (((this.vicIrq & vic[0x1a] & 0x0f) || this.cia1.irqLine) && !cpu.i) cpu.irq();
       const nmiLine = this.cia2.irqLine || this.nmiPending;
       if (nmiLine && !this.nmiLatch) { this.nmiLatch = true; this.nmiPending = false; cpu.nmi(); }
@@ -312,12 +350,48 @@ export class C64 {
       this.cia2.tick(d);
     }
     if (!rendered) this.renderLine(this.raster);
+    if (!spritesChecked) this.spriteLineCheck();
     this.raster++;
     if (this.raster >= LINES_PER_FRAME) {
       this.raster = 0;
       this.frameCount++;
       if (this.onFrame) this.onFrame(this);
     }
+  }
+
+  /** Cycle 15/16: MCBASE advances (every line, or every 2nd line when Y-expanded); DMA ends at 63. */
+  private spriteLineStart(): void {
+    for (let s = 0; s < 8; s++) {
+      if (!this.sprDma[s]) continue;
+      if (this.sprExpFF[s]) {
+        this.sprMcBase[s] += 3;
+        if (this.sprMcBase[s] >= 63) { this.sprMcBase[s] = 63; this.sprDma[s] = 0; }
+      }
+    }
+  }
+
+  /** Cycles 55-58: Y-expansion flip-flop, Y compare / DMA start, row latched for the next line. */
+  private spriteLineCheck(): void {
+    const v = this.vic;
+    const line = this.raster & 0xff;
+    let n02 = 0, n37 = 0;
+    for (let s = 0; s < 8; s++) {
+      const yexp = (v[0x17] >> s) & 1;
+      if (yexp) this.sprExpFF[s] ^= 1;
+      if (!this.sprDma[s] && ((v[0x15] >> s) & 1) && v[1 + s * 2] === line) {
+        this.sprDma[s] = 1;
+        this.sprMcBase[s] = 0;
+        if (yexp) this.sprExpFF[s] = 0;
+      }
+      if (this.sprDma[s]) {
+        this.sprRow[s] = (this.sprMcBase[s] / 3) | 0;
+        if (s < 3) n02++; else n37++;
+      } else this.sprRow[s] = -1;
+    }
+    // Sprite fetches (2 cycles each, +3 for the BA lead-in): sprites 0-2 at the end of this line,
+    // sprites 3-7 at the start of the next one.
+    this.stealEnd = n02 ? 2 * n02 + 3 : 0;
+    this.stealStart = n37 ? 2 * n37 + (n02 ? 0 : 3) : 0;
   }
 
   /** Emulates whole PAL frames (stops early when a trap returns 'stop'). */
@@ -344,6 +418,19 @@ export class C64 {
   }
 
   private renderLine(L: number): void {
+    // Video matrix counters (cycles 14 and 58 of the line, collapsed into the render point):
+    // a bad line (re)starts display state with RC=0; after the line with RC=7 the VIC falls back
+    // to idle state unless a new bad line follows. This matters when YSCROLL changes late in the
+    // frame: the play screen switches $d011 from $3b to $35 at line 249, so no further bad line
+    // occurs and lines 251+ show idle (black) bitmap data instead of a repeated character row.
+    if (L === 0) this.vcBase = 0;
+    const bad = this.curBadLine;
+    if (bad) { this.rc = 0; this.displayState = 1; }
+    const vc = this.vcBase, rc = this.rc, display = this.displayState;
+    if (display) {
+      if (rc === 7) { this.vcBase = (vc + 40) & 0x3ff; if (!bad) this.displayState = 0; }
+      if (this.displayState) this.rc = (rc + 1) & 7;
+    }
     const y = L - FIRST_LINE;
     if (y < 0 || y >= SCREEN_H) return;
     const v = this.vic;
@@ -360,26 +447,39 @@ export class C64 {
     const fg = this.fg;
     lineCol.fill(border);
     fg.fill(0);
-    const inY = den && L >= top && L < bot;
+    // VIC vertical border flip-flop, evaluated at the left compare position of the line with the
+    // RSEL/DEN in effect then. Switching RSEL to 24 rows between lines 247 and 251 (as the play
+    // screen IRQ at line $f9 does) therefore leaves the border open instead of closing it early.
+    if (L === bot) this.vBorder = 1;
+    else if (L === top && den) this.vBorder = 0;
+    const inY = !this.vBorder;
     if (inY) {
-      const xs = d016 & 7, ys = d011 & 7;
+      const xs = d016 & 7;
       const ecm = d011 & 0x40, bmm = d011 & 0x20, mcm = d016 & 0x10;
       const scr = ((d018 >> 4) & 15) * 0x400;
       const chr = ((d018 >> 1) & 7) * 0x800;
       const bmp = ((d018 >> 3) & 1) * 0x2000;
-      const rel = L - 0x30 - ys;
-      const crow = rel >= 0 ? (rel >> 3) : -1;
-      const pr = rel & 7;
+      const pr = rc;
       const b0i = v[0x21] & 15;
       const b0 = pal[b0i];
       const invalid = ecm && (bmm || mcm);
+      const idleByte = this.vicRead(ecm ? 0x39ff : 0x3fff);
+      const black = pal[0];
       for (let x = 0; x < 320; x++) {
         const cx = 32 + x + xs;
         if (cx >= 32 + 320 + 8) break;
-        if (crow < 0 || crow > 24) { lineCol[cx] = b0; continue; }
+        if (!display) {
+          // Idle state (only visible with an opened border): the VIC shows the byte at $3fff
+          // ($39ff with ECM) of the bank, '1' bits in black, '0' bits in black (bitmap) or $d021.
+          const ib = 7 - (x & 7);
+          const on = (idleByte >> (mcm ? ib & 6 : ib)) & (mcm ? 3 : 1);
+          lineCol[cx] = on || bmm || invalid ? black : b0;
+          fg[cx] = mcm ? (on >= 2 ? 1 : 0) : on;
+          continue;
+        }
         const col = x >> 3;
         const bit = 7 - (x & 7);
-        const ci = crow * 40 + col;
+        const ci = (vc + col) & 0x3ff;
         const sc = this.vicRead(scr + ci);
         const cr = this.colorRam[ci] & 15;
         let c: number;
@@ -425,12 +525,8 @@ export class C64 {
       occ.fill(-1);
       for (let s = 0; s < 8; s++) {
         if (!(sprOn & (1 << s))) continue;
-        const sy = v[1 + s * 2];
-        const yexp = (v[0x17] >> s) & 1;
-        const h = yexp ? 42 : 21;
-        let dy = (L - sy) & 0xff;
-        if (dy >= h) continue;
-        if (yexp) dy >>= 1;
+        const dy = this.sprRow[s];
+        if (dy < 0) continue;
         const sx = v[s * 2] | (((v[0x10] >> s) & 1) << 8);
         const xexp = (v[0x1d] >> s) & 1;
         const mc = (v[0x1c] >> s) & 1;

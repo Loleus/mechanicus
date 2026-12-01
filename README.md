@@ -77,6 +77,15 @@ scripts/                           # Build PWA/portali, ikony, testy (node --tes
 - Scena Phaser liczy klatki akumulatorem czasu (50,125 Hz PAL, niezależnie od odświeżania monitora),
   przy przeskoku nadrabia maksymalnie 4 klatki i zatrzymuje emulację przy ukrytej karcie, pauzie
   i otwartych opcjach.
+- VIC-II jest emulowany z dokładnością potrzebną oryginalnym efektom rastrowym:
+  - **sekwencer sprite'ów** (MCBASE/DMA, ponowne wyzwalanie). Gwiazdy na ekranie GAME OVER to dwa sprite'y
+    przestawiane co 21 linii przez procedurę `$ec05–$f9cd` liczoną co do cyklu.
+  - **kradzież cykli** przez DMA sprite'ów i badline'y;
+  - **przerzutnik ramki pionowej i stan idle**. Ekran gry otwiera dolną ramkę w linii 249
+    (`$d011` `$3b`→`$35`), dlatego „GET READY PLAYER 1” jest wyświetlane pod stołem.
+- Fizykę kulki porównano z VICE (rdzeń x64 w WASM): ten sam stan RAM/CPU/VIC/CIA daje bit w bit
+  identyczne pozycje, prędkości i odbicia przez tysiące kroków fizyki. Miękkie, „gumowe” odbicia
+  (strata 1/16 prędkości w `$3771`) i ruchome przeszkody są więc oryginalne.
 
 ## 2. Stoły, intro i highscores
 
@@ -112,6 +121,9 @@ od razu zmienia ikonę w menu C64, a zmiana klawiszem w menu jest widoczna w opc
 ## 5. Grafika i interfejs
 
 - Palety **Pepto**, **Colodore** i **VICE**. Do wyboru pełna ramka PAL 384×272 albo przycięta 352×232.
+- **SMOOTH MOTION** (domyślnie włączone): na każdym odświeżeniu monitora (60/120/144 Hz) pokazuje
+  ważoną mieszankę dwóch ostatnich klatek PAL 50 Hz. Bez tego co ~6. klatka monitora powtarza obraz i kulka
+  „skacze”. Dotyczy tylko prezentacji: emulacja i fizyka się nie zmieniają, a koszt to ~20 ms opóźnienia obrazu.
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
 - Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`). Ikony PWA zawierają oryginalne logo
   z menu, przechwycone z emulatora (`npm run data:logo`).
