@@ -11,6 +11,7 @@
 // full-screen shader at the display size.
 
 import { buildThemeLut, HD_THEMES, LUT_H, LUT_ROWS, LUT_W } from './hdThemes';
+import { buildLineRemap, HD_ART, HD_ART_RECT } from './hdArt';
 import { SCREEN_H, SCREEN_W } from './screenRenderer';
 
 export interface HdView {
@@ -130,6 +131,12 @@ uniform vec3 u_rim;
 uniform vec3 u_env;
 uniform vec4 u_params; // floor pattern, bevel, shadow, bloom
 uniform float u_ambient;
+// Painted artwork (see hdArt.ts).
+uniform sampler2D u_art;
+uniform sampler2D u_base;
+uniform sampler2D u_remap;
+uniform float u_artOn;
+uniform vec4 u_artRect;
 
 float hash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.1030));
@@ -218,6 +225,23 @@ vec3 floorColor(vec2 n, out vec2 nrm) {
   vec3 c = base * (0.85 + 0.3 * d);
   float lines = smoothstep(0.92, 1.0, fract((n.x - n.y) / 6.0));
   return c * (1.0 - lines * 0.25);
+}
+
+// (full, dim) painting weights of native pixel ip: full = the painting replaces the pixel,
+// dim = live area (scores, texts) whose background shows a darkened painting.
+vec2 artW(vec2 ip) {
+  vec4 rm = texture2D(u_remap, vec2((ip.y + 0.5) / NAT.y, 0.5));
+  if (rm.b < 0.5) return vec2(0.0);
+  float by = floor(rm.r * 255.0 + 0.5) + 256.0 * floor(rm.g * 255.0 + 0.5);
+  vec4 cur = texture2D(u_map, (ip + 0.5) / NAT);
+  if (cur.b > 0.002) return vec2(0.0); // sprites are always live
+  float v = floor(texture2D(u_base, (vec2(ip.x, by) + 0.5) / NAT).r * 255.0 + 0.5);
+  float bIdx = mod(v, 16.0);
+  float full = mod(floor(v / 16.0), 2.0);
+  float bFloor = floor(v / 32.0);
+  if (abs(idxOf(cur) - bIdx) > 0.5) return vec2(0.0);
+  if (full > 0.5) return vec2(1.0, 0.0);
+  return vec2(0.0, bFloor);
 }
 
 void main() {
@@ -411,6 +435,30 @@ void main() {
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = clamp(mix(vec3(lum), col, 1.15), 0.0, 1.0);
   vec2 vq = (q - 0.5) * vec2(1.0, 1.1);
+  // ---- painted artwork: shown where the live screen still matches the painting's baseline.
+  if (u_artOn > 0.5) {
+    vec2 a0 = floor(n - 0.5);
+    vec2 at = n - 0.5 - a0;
+    vec2 wa = artW(a0);
+    vec2 wb = artW(a0 + vec2(1.0, 0.0));
+    vec2 wc = artW(a0 + vec2(0.0, 1.0));
+    vec2 wd = artW(a0 + vec2(1.0, 1.0));
+    vec2 w = mix(mix(wa, wb, at.x), mix(wc, wd, at.x), at.y);
+    // Sharpen the blend edge to about one display pixel.
+    w = clamp((w - 0.5) * (0.5 / max(u_px, 0.05)) + 0.5, 0.0, 1.0) * step(0.001, w);
+    vec4 rm = texture2D(u_remap, vec2((floor(n.y) + 0.5) / NAT.y, 0.5));
+    if (rm.b > 0.5) {
+      float by = floor(rm.r * 255.0 + 0.5) + 256.0 * floor(rm.g * 255.0 + 0.5) + fract(n.y);
+      vec2 auv = (vec2(n.x, by) - u_artRect.xy) / u_artRect.zw;
+      vec3 art = texture2D(u_art, clamp(auv, 0.0, 1.0)).rgb;
+      // Live lights also glow over the painting, and a slow sheen runs across it.
+      art += glowL * bloom * 0.35;
+      float sh = mod(n.x * 0.8 + n.y * 0.5 - u_time * 70.0, 520.0) - 260.0;
+      art += art * exp(-sh * sh / 140.0) * 0.18;
+      col = mix(col, art, w.x);
+      col = mix(col, art * 0.45, w.y * (1.0 - w.x));
+    }
+  }
   col *= 0.78 + 0.22 * smoothstep(0.85, 0.3, length(vq));
   gl_FragColor = vec4(col, 1.0);
 }
@@ -446,6 +494,10 @@ export class HdRenderer {
   private buffer: WebGLBuffer | null = null;
   private failed = false;
   private visible = false;
+  private remapTex: WebGLTexture | null = null;
+  private readonly remap = new Uint8Array(SCREEN_H * 4);
+  /** Per theme: painting + baseline textures once both images are loaded. */
+  private readonly art: ({ art: WebGLTexture; base: WebGLTexture } | 'loading' | 'failed' | undefined)[] = [];
 
   constructor(private readonly host: HTMLElement) {
     const canvas = document.createElement('canvas');
@@ -508,6 +560,7 @@ export class HdRenderer {
       return t;
     };
     this.mapTex = tex(SCREEN_W, SCREEN_H, false, null);
+    this.remapTex = tex(SCREEN_H, 1, false, null);
     this.lutTex = tex(LUT_W, LUT_H, false, buildThemeLut());
     const target = (): Target => {
       const t = tex(SCREEN_W, SCREEN_H, true, null);
@@ -528,11 +581,49 @@ export class HdRenderer {
     this.canvas.style.display = this.visible ? 'block' : 'none';
   }
 
+  /** Starts loading the painting of a theme; returns its textures once ready. */
+  private artFor(theme: number): { art: WebGLTexture; base: WebGLTexture } | null {
+    const gl = this.gl;
+    const cur = this.art[theme];
+    if (cur && typeof cur === 'object') return cur;
+    if (cur || !gl || !HD_ART[theme]) return null;
+    // Needs 9 texture units (WebGL only guarantees 8; practically every GPU has 16+).
+    if ((gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number) < 9) { this.art[theme] = 'failed'; return null; }
+    this.art[theme] = 'loading';
+    const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`[hd] cannot load ${src}`));
+      img.src = src;
+    });
+    Promise.all([load(HD_ART[theme].art), load(HD_ART[theme].base)]).then(([art, base]) => {
+      if (this.gl !== gl) return;
+      const upload = (img: HTMLImageElement, linear: boolean) => {
+        const t = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, linear ? gl.LINEAR : gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
+        // The baseline stores exact byte values: no colour-space conversion.
+        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, linear ? gl.BROWSER_DEFAULT_WEBGL : gl.NONE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+        return t;
+      };
+      this.art[theme] = { art: upload(art, true), base: upload(base, false) };
+    }).catch((e) => {
+      console.warn(String(e));
+      this.art[theme] = 'failed';
+    });
+    return null;
+  }
+
   /**
    * @param map   ScreenRenderer.hdMap (384x272 RGBA: colour index, layer, sprite)
    * @param theme index into HD_THEMES
    */
-  render(map: Uint8Array, theme: number, view: HdView, timeSec: number): void {
+  render(map: Uint8Array, theme: number, view: HdView, timeSec: number, lineKeys?: Int32Array): void {
     const gl = this.gl;
     const progs = this.progs;
     const T = this.targets;
@@ -617,6 +708,21 @@ export class HdRenderer {
     gl.uniform3f(u('u_env'), ...hex3(th.env));
     gl.uniform4f(u('u_params'), (th.floor * 32) / 255, th.bevel / 10, th.shadow, th.bloom / 2);
     gl.uniform1f(u('u_ambient'), th.ambient);
+    const ti = row / LUT_ROWS;
+    const art = lineKeys ? this.artFor(ti) : null;
+    gl.uniform1f(u('u_artOn'), art ? 1 : 0);
+    gl.uniform4f(u('u_artRect'), HD_ART_RECT.x, HD_ART_RECT.y, HD_ART_RECT.width, HD_ART_RECT.height);
+    gl.uniform1i(u('u_art'), 6);
+    gl.uniform1i(u('u_base'), 7);
+    gl.uniform1i(u('u_remap'), 8);
+    if (art && lineKeys) {
+      buildLineRemap(HD_ART[ti], lineKeys, this.remap);
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D, this.remapTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SCREEN_H, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.remap);
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, art.art);
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, art.base);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

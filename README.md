@@ -48,7 +48,12 @@ tools/
 ├── depack.mjs                 # Natywny dekompresor stołów (port procedury $0ab8–$0bee)
 ├── recomp.mjs                 # Tłumacz procedur 6502 → funkcje TypeScript (uruchamiany przy `npm run data`)
 ├── recomp-opcodes.mjs         # Tabela rozkazów dla tłumacza
-└── build-data.mjs             # asm/ → dane + wygenerowana logika                    (npm run data)
+├── build-data.mjs             # asm/ → dane + wygenerowana logika                    (npm run data)
+└── build-hd-art.mjs           # bazy malowań MODERN HD: ref/*.png + maski + klucze linii
+art/
+└── hd/
+    ├── ref/                   # AUTO: klasyczne ekrany 384×272 (źródło dopasowania)
+    └── paint/                 # Malowane ilustracje MODERN HD (źródło obrazów w grze)
 src/
 ├── App.tsx                    # Powłoka React: nagłówek, pauza, opcje, pomoc, przyciski dotykowe
 └── mechanicus/
@@ -64,8 +69,10 @@ src/
     ├── graphics/
     │   ├── screenRenderer.ts      # Rysowanie bitmapy multicolor, ekranu tekstowego i sprite'ów (384×272)
     │   ├── crtShader.ts           # Nakładka WebGL „CRT raster” (kolor / B/W / mono)
-    │   ├── hdThemes.ts            # Motywy materiałów trybu MODERN HD (osobny dla każdego stołu i ekranu)
-    │   └── hdRenderer.ts          # Renderer WebGL trybu MODERN HD (relief, światła, cienie, odbicia, bloom)
+    │   ├── hdThemes.ts            # Motywy materiałów: tło malowania i żywe piksele MODERN HD
+    │   ├── hdArt.ts               # Malowane obrazy MODERN HD: wejście, mapa linii bazy, maska
+    │   ├── hdArtData.ts           # AUTO: klucze linii rastrowych baz malowań (tools/build-hd-art.mjs)
+    │   └── hdRenderer.ts          # WebGL MODERN HD: malowanie + relief, światła, odbicia, bloom
     ├── audio/
     │   ├── webSid6581Core.ts      # WebSid sterowany rejestr po rejestrze (profile 6581 R2/R4, 8580)
     │   └── sidAudio.ts            # Kolejka zapisów SID z każdej klatki → Web Audio
@@ -176,18 +183,21 @@ słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuj
 - Palety **Pepto**, **Colodore** i **VICE**. Domyślnie obraz bez pustej górnej i bocznych ramek (320×223: ekran gry i dolna ramka z komunikatami stołu, z marginesem 3 linii pod napisami), jak w WOZZLE wypełnia całą wysokość okna; w opcjach można włączyć pełną ramkę PAL 384×272.
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
 - **Styl grafiki** (OPCJE → GRAPHIC): **AUTHENTIC C64** (oryginalne piksele + palety + CRT) albo
-  **MODERN HD** – przemalowany remake w rozdzielczości ekranu, jak tryb HD w WOZZLE. Obejmuje wszystkie
-  3 stoły, intro, menu i highscores, a gra i jej logika są te same. Oryginał nie jest interpolowany.
-  `ScreenRenderer` zapisuje dla każdego piksela mapę *indeks koloru / warstwa / sprite / multicolor*. Na jej
-  podstawie `HdRenderer` (WebGL) maluje obraz na nowo:
-  - każdy ekran ma własny motyw (`hdThemes.ts`): stół 1 – gunmetal, kobalt i chrom na panelach z nitami;
-    stół 2 – kora, mech i organiczne powierzchnie na leśnej ściółce; stół 3 – granit, brąz i złoto na
-    ceglanej ścianie świątyni; intro i highscores – nocne niebo, a menu – szczotkowany panel;
-  - każdy kolor C64 dostaje nowy materiał: barwę, wysokość, połysk, poświatę i fakturę (emalia,
-    szczotkowany metal, kamień, organika, chrom, szkło);
-  - kształty są wygładzone głosowaniem kształtów (bez rozmywania), a dithering staje się gładkim tonem;
-  - wypukłe fazowane krawędzie 3D, kontrastowe światło główne i kontrowe, rzucane cienie i AO, odbicia
-    studyjnych świateł, przesuwający się refleks oraz bloom świecących elementów.
+  **MODERN HD** – nowe, malowane ilustracje wszystkich 6 ekranów (3 stoły, intro, menu, highscores)
+  w tym samym miejscu i roli co oryginały, w klimacie plansz i w stylu hi-tech (brąz, chrom, mechanika,
+  obwody drukowane). Oryginał nie jest interpolowany ani wygładzany – to osobne, przemalowane obrazy
+  (`art/hd/paint`), dopasowane do planszy gry (`art/hd/align.py` → `src/mechanicus/assets/hd/*-art.webp`).
+  Kompozycja powstaje w `HdRenderer` (WebGL):
+  - `ScreenRenderer` zapisuje mapę pikseli (*indeks koloru / warstwa / sprite*) oraz klucz linii wideo
+    dla każdej linii rastrowej; `tools/build-hd-art.mjs` z tych samych danych buduje bazę każdego ekranu
+    (piksel należy do malowania albo jest polem gry / tekstem);
+  - malowanie widać tam, gdzie żywy ekran wciąż wygląda jak baza – czyli w statycznych elementach
+    (czaszka stół 1, korzenie i kwiat stół 2, mechaniczny wąż stół 3, brązowe logo intro, łańcuchy
+    menu, ramka highscores);
+  - wszystko, co żyje (kulka, flippery, zapalone światła, cyfry wyników, napisy dolnej ramki i menu)
+    rysowane jest klasycznie, na wierzchu, z poświatą, refleksem i bloom – ruch i odczyt zawsze aktualne;
+  - piksele spoza malowania (oraz chwilę przed jego wczytaniem) dostają materialny relief z `hdThemes.ts`:
+    fazowane krawędzie 3D, kontrastowe światło i kontrowe, cienie, odbicia oraz przesuwający się refleks.
   W trybie HD shader CRT jest wyłączony. Jeśli WebGL jest niedostępny, gra wraca do obrazu klasycznego.
 - Stoły, menu i highscores zajmują **całą wysokość okna** bez pustej górnej ramki (jak w WOZZLE). Nagłówek jest
   przezroczysty i unosi się nad ramką; logo jest teraz na karcie ekranu tytułowego.

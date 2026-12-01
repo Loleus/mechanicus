@@ -68,6 +68,12 @@ export class ScreenRenderer {
   private readonly lineLay = new Uint8Array(SCREEN_W);
   private readonly lineSpr = new Uint8Array(SCREEN_W);
   private readonly lineMc = new Uint8Array(SCREEN_W);
+  /**
+   * Which video-memory line each raster line shows (bank, $d018, mode, VC, RC packed into one
+   * number), or -1 for border/idle lines. The HD renderer uses it to find the painted artwork of a
+   * line even when the picture is moved by raster effects (the intro's FLD slide). HD map only.
+   */
+  readonly lineKey = new Int32Array(SCREEN_H).fill(-1);
   private readonly sprMc = new Uint8Array(SCREEN_W);
   private readonly sprIdx = new Uint8Array(SCREEN_W);
   private palette = paletteRgba('pepto');
@@ -159,6 +165,7 @@ export class ScreenRenderer {
     lineCol.fill(border);
     fg.fill(0);
     if (hd) { lineIdx.fill(borderIdx); lineLay.fill(LAYER_BORDER); lineSpr.fill(0); this.lineMc.fill(0); }
+    if (hd) this.lineKey[y] = inY && display ? ((((b.bank << 8) | d018) << 3 | ((d011 >> 5) & 3) << 1 | ((d016 >> 4) & 1)) << 13) | (vc * 8 + rc) : -1;
     if (!inY) {
       out.fill(border, row, row + W);
       // Sprites in the open border are still drawn by the sprite pass below for the HD map.

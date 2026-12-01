@@ -235,7 +235,7 @@ export class MechanicusScene extends Phaser.Scene {
     const { x, y, width, height } = this.layout;
     this.hd.render(this.screenRenderer.hdMap, this.hdTheme(), {
       x, y, width, height, cropX: src.cropX, cropY: src.cropY, cropW: src.width, cropH: src.height,
-    }, performance.now() / 1000);
+    }, performance.now() / 1000, this.screenRenderer.lineKey);
   }
 
   /** Shows either the classic picture (Phaser texture, optional CRT) or the HD canvas. */

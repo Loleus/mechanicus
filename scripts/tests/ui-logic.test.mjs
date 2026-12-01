@@ -93,3 +93,15 @@ test('HD themes cover every screen and build a complete material LUT', () => {
   assert.notEqual(row(THEME_TABLE1), row(THEME_TABLE1 + 1));
   assert.notEqual(row(THEME_TABLE1 + 1), row(THEME_TABLE1 + 2));
 });
+
+test('HD art line keys map every screen of the painting baseline', () => {
+  const { HD_ART_LINE_KEYS } = load('src/mechanicus/graphics/hdArtData.ts');
+  assert.deepEqual(Object.keys(HD_ART_LINE_KEYS).sort(),
+    ['intro', 'menu', 'scores', 'table1', 'table2', 'table3']);
+  for (const [name, keys] of Object.entries(HD_ART_LINE_KEYS)) {
+    assert.equal(keys.length, 272, `${name}: one entry per raster line`);
+    const active = keys.filter((k) => k >= 0);
+    assert.ok(active.length >= 190, `${name}: display lines are mapped (${active.length})`);
+    assert.equal(new Set(active).size, active.length, `${name}: a video line belongs to one raster line`);
+  }
+});
