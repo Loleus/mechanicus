@@ -59,7 +59,7 @@ function PortedBy({ height = 8 }: { height?: number }) {
   );
 }
 
-function Toggle({ label, on, title, onClick, tone }: { label: string; on: boolean; title: string; onClick: () => void; tone: 'cyan' | 'green' }) {
+function Toggle({ label, on, title, onClick, tone, large }: { label: string; on: boolean; title: string; onClick: () => void; tone: 'cyan' | 'green'; large?: boolean }) {
   const onCls = tone === 'green' ? 'border-[#89e581] bg-[#143020] hover:bg-[#193d28]' : 'border-[#75cec8] bg-[#163644] hover:bg-[#1d4658]';
   return (
     <button
@@ -68,31 +68,32 @@ function Toggle({ label, on, title, onClick, tone }: { label: string; on: boolea
       title={title}
       aria-label={`${label} ${on ? 'On' : 'Off'}`}
       aria-pressed={on}
-      className={`flex min-w-0 flex-1 items-center justify-center rounded-md border px-1 py-1.5 transition ${on ? onCls : 'border-slate-700 bg-slate-900 hover:bg-slate-800'}`}
+      className={`flex min-w-0 flex-1 items-center justify-center rounded-md border transition ${large ? 'px-2.5 py-2.5' : 'px-1 py-1.5'} ${on ? onCls : 'border-slate-700 bg-slate-900 hover:bg-slate-800'}`}
     >
-      <C64BitmapText text={`${label} ${on ? 'ON' : 'OFF'}`} height={8} palette={on ? tone : 'muted'} />
+      {/* "ON " keeps the width of "OFF": the bar does not jump when switching. */}
+      <C64BitmapText text={`${label} ${on ? 'ON ' : 'OFF'}`} height={large ? 12 : 8} palette={on ? tone : 'muted'} />
     </button>
   );
 }
 
-function ActionButton({ label, sub, onClick, primary, compact }: { label: string; sub: string; onClick: () => void; primary?: boolean; compact?: boolean }) {
+function ActionButton({ label, sub, onClick, primary, large }: { label: string; sub: string; onClick: () => void; primary?: boolean; large?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       title={`${label} (${sub})`}
       aria-label={label}
-      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md border transition ${compact ? 'py-1' : 'py-1.5'} ${
+      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md border transition ${large ? 'px-3 py-1.5' : 'py-1.5'} ${
         primary ? 'border-[#edf171]/70 bg-[#2e2c9b] hover:bg-[#3f3dc4]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
       }`}
     >
-      <C64BitmapText text={label} height={compact ? 8 : primary ? 10 : 9} palette={primary ? 'yellow' : 'white'} />
-      {!compact && <C64BitmapText text={sub} height={7} palette="muted" />}
+      <C64BitmapText text={label} height={large ? 12 : primary ? 10 : 9} palette={primary ? 'yellow' : 'white'} />
+      <C64BitmapText text={sub} height={large ? 8 : 7} palette="muted" />
     </button>
   );
 }
 
-export function TitleCard({ snapshot, dock, style }: { snapshot: MechanicusSnapshot; dock: TitleCardDock; style?: CSSProperties }) {
+export function TitleCard({ snapshot, dock, style, large = true }: { snapshot: MechanicusSnapshot; dock: TitleCardDock; style?: CSSProperties; large?: boolean }) {
   const { settings, music, fx } = snapshot;
 
   const toggleSound = () => {
@@ -108,27 +109,28 @@ export function TitleCard({ snapshot, dock, style }: { snapshot: MechanicusSnaps
   const start = () => mechanicusBridge.send({ type: 'tap_key', key: 'SPACE', frames: 3 });
 
   if (dock === 'strip') {
-    // No free space around the screen: one slim row over the lower border.
+    // No free space around the screen: one bar over the (empty) lower border of the title menu.
     return (
-      <div className="pointer-events-none fixed inset-x-0 z-[12] flex justify-center px-2" style={style}>
+      <div className="pointer-events-none fixed inset-x-0 z-[12] flex justify-center px-2 pb-[env(safe-area-inset-bottom)]" style={style}>
         <div
-          className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-lg border border-[#706deb]/70 bg-[#0b1021]/90 px-2 py-1 shadow-lg"
+          className={`pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-xl border border-[#706deb]/80 bg-[#0b1021]/90 shadow-lg ${large ? 'gap-x-3 gap-y-1 px-3 py-0.5' : 'gap-x-2 gap-y-1 px-2 py-1'}`}
           role="region"
           aria-label="Mechanicus title"
         >
-          <div className="flex flex-col items-center gap-0.5">
-            <MechanicusLogo style={{ height: 18, width: 'auto' }} />
-            <PortedBy height={6} />
+          {/* The logo takes exactly the width of the credit line under it. */}
+          <div className="grid grid-cols-[max-content] justify-items-stretch gap-0.5">
+            <MechanicusLogo style={{ width: 0, minWidth: '100%' }} />
+            <PortedBy height={large ? 12 : 8} />
           </div>
-          <div className="flex w-[216px] items-stretch gap-1">
-            <Toggle label="MUSIC" on={music} tone="cyan" title="Menu F1: music in the menu and highscore screens" onClick={toggleMusic} />
-            <Toggle label="SOUND" on={settings.soundEnabled} tone="green" title="Master sound (browser audio)" onClick={toggleSound} />
-            <Toggle label="FX" on={fx} tone="cyan" title="Menu F3: sound effects while playing" onClick={toggleFx} />
+          <div className="flex items-stretch gap-1.5">
+            <Toggle label="MUSIC" on={music} tone="cyan" title="Menu F1: music in the menu and highscore screens" onClick={toggleMusic} large={large} />
+            <Toggle label="SOUND" on={settings.soundEnabled} tone="green" title="Master sound (browser audio)" onClick={toggleSound} large={large} />
+            <Toggle label="FX" on={fx} tone="cyan" title="Menu F3: sound effects while playing" onClick={toggleFx} large={large} />
           </div>
-          <div className="flex w-[196px] gap-1">
-            <ActionButton label="INTRO" sub="I" onClick={intro} compact />
-            <ActionButton label="SCORES" sub="H" onClick={scores} compact />
-            <ActionButton label="START" sub="SPACE" onClick={start} primary compact />
+          <div className="flex items-stretch gap-1.5">
+            <ActionButton label="INTRO" sub="I" onClick={intro} large={large} />
+            <ActionButton label="SCORES" sub="H" onClick={scores} large={large} />
+            <ActionButton label="START" sub="SPACE" onClick={start} primary large={large} />
           </div>
         </div>
       </div>

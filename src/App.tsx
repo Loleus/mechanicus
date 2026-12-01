@@ -190,7 +190,7 @@ export function App() {
 
   // Title card (logo, credit, sound bar, INTRO / SCORES / START) next to the original title menu.
   let titleDock: TitleCardDock = 'strip';
-  let titleStyle: CSSProperties = { bottom: touchH + 4 };
+  let titleStyle: CSSProperties = { bottom: touchH };
   if (snapshot) {
     const src = snapshot.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
     const lay = computeScreenLayout(viewW, viewH, src, 0, touchH);
@@ -290,7 +290,7 @@ export function App() {
         </div>
       )}
 
-      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} />}
+      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} large={viewW >= 1320} />}
 
       {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} />}
 
