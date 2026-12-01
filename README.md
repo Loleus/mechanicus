@@ -4,22 +4,30 @@ Port przeglądarkowy pinballa **MECHANICUS** (1991, **CP Verlag**, **Hitech Stud
 grafika: *Tohi*, muzyka: *Markus Müller / Sidbusters*). Działa w 100% offline jako jeden plik HTML, jako PWA
 albo jako paczka dla portali z grami.
 
-Zamiast pisać grę od nowa, port uruchamia **oryginalny kod maszynowy 6510** z plików `asm/` na wbudowanym
-emulatorze C64 (CPU + VIC-II + 2×CIA + rejestry SID). Dzięki temu fizyka kulki, wszystkie trzy stoły,
-intro, menu, muzyka i highscores zachowują się dokładnie jak na prawdziwym C64. Wokół emulatora działa
-nowoczesny interfejs przeniesiony z projektu WOZZLE: opcje grafiki i dźwięku, shader CRT, przyciski
-dotykowe, pauza, pełny ekran i trainery.
+Port jest **natywny**: gra działa w czystym TypeScript + Phaser 3, tak jak WOZZLE. **Nie ma tu emulatora C64**
+(żadnego interpretera instrukcji, emulacji CPU, VIC czy CIA). WebSid (WASM) służy wyłącznie do syntezy dźwięku
+SID, tak jak w WOZZLE.
 
-Usunięte zostało wszystko, co nie należy do gry: cracktro (`MECHANICUS -CPS`), loader IEC/fastloader
-stacji 1541 oraz wywoływany na starcie NTSC-fixer dopisany w wersji crackowanej. Mechanicus nie miał
-edytora, więc port go nie zawiera.
+Oryginalna logika stołów (fizyka kulki, flippery, odbicia, punktacja, lampki, kulki, czas) została przeniesiona
+**procedura po procedurze** z plików `asm/` do funkcji TypeScript (`src/mechanicus/logic/generated/`). Tłumaczenie
+wykonuje przy budowaniu danych narzędzie `tools/recomp.mjs`. Każda linia wygenerowanego kodu ma w komentarzu
+oryginalną instrukcję, więc port można sprawdzić 1:1 ze źródłem. Wokół logiki działa nowoczesny interfejs
+przeniesiony z projektu WOZZLE: opcje grafiki i dźwięku, shader CRT, przyciski dotykowe, pauza, pełny ekran
+i trainery.
+
+Usunięte zostało wszystko, co nie należy do gry: cracktro (`MECHANICUS -CPS`), loader IEC/fastloader stacji
+1541 oraz NTSC-fixer dopisany w wersji crackowanej. Mechanicus nie miał edytora, więc port go nie zawiera.
+
+> **Etapy portu.** Etap 1 (stół 1 w pełni grywalny) i etap 2 (stoły 2 i 3) są gotowe: wszystkie trzy
+> oryginalne stoły są grywalne. Etap 3, czyli oryginalne intro, menu, highscores i ekran GAME OVER, jest
+> w przygotowaniu. Do tego czasu menu i ekran końca gry to proste ekrany natywne z oryginalnym fontem menu.
 
 ---
 
 ## Spis treści
 1. [Architektura projektu](#architektura-projektu)
-2. [Jak działa port (emulator i oryginalny kod)](#1-jak-działa-port)
-3. [Stoły, intro i highscores](#2-stoły-intro-i-highscores)
+2. [Jak działa port](#1-jak-działa-port)
+3. [Stoły](#2-stoły)
 4. [Trainery: nieskończone kulki i czas](#3-trainery)
 5. [Dźwięk (SID → WebSid WASM)](#4-dźwięk)
 6. [Grafika i interfejs](#5-grafika-i-interfejs)
@@ -32,29 +40,36 @@ edytora, więc port go nie zawiera.
 
 ```text
 asm/
-├── MECHANICUS [GP].asm        # Program główny (intro, menu, highscores, muzyka) — $07d4–$fff5
-└── LEVEL 1/2/3 .asm           # Trzy spakowane stoły, doczytywane przez grę do $1c00
+├── MECHANICUS [GP].asm        # Program główny (intro, menu, highscores, odtwarzacz muzyki $1000–$1bff)
+└── LEVEL 1/2/3 .asm           # Trzy spakowane stoły (w oryginale doczytywane do $1c00)
 tools/
 ├── asm2bin.py                 # Minimalny asembler składni KickAssembler (z mapą pokrycia bajtów)
-├── build-data.mjs             # asm/ → src/mechanicus/data/mechanicusBinary.ts   (npm run data)
-└── build-logo.mjs             # logo z menu (uruchomionego w emulatorze) → ikony   (npm run data:logo)
+├── depack.mjs                 # Natywny dekompresor stołów (port procedury $0ab8–$0bee)
+├── recomp.mjs                 # Tłumacz procedur 6502 → funkcje TypeScript (uruchamiany przy `npm run data`)
+├── recomp-opcodes.mjs         # Tabela rozkazów dla tłumacza
+└── build-data.mjs             # asm/ → dane + wygenerowana logika                    (npm run data)
 src/
 ├── App.tsx                    # Powłoka React: nagłówek, pauza, opcje, pomoc, przyciski dotykowe
 └── mechanicus/
     ├── data/
-    │   ├── mechanicusBinary.ts    # AUTO: obraz programu, 3 stoły, font menu (deflate + base64)
-    │   └── webSidWasmBinary.ts    # Silnik WebSid (WASM, deflate + base64)
-    ├── emu/
-    │   ├── cpu6502.ts             # Rdzeń NMOS 6510 (z nielegalnymi opkodami i trybem BCD)
-    │   ├── c64.ts                 # VIC-II (raster, sprite'y, bitmapy, tryby tekstowe), CIA, klawiatura, palety
-    │   └── mechanicusMachine.ts   # Start gry, podawanie stołów loaderowi, trainery, zapis highscores
+    │   ├── mechanicusBinary.ts    # AUTO: obraz pamięci gry, 3 rozpakowane stoły, font menu (deflate + base64)
+    │   └── webSidWasmBinary.ts    # Silnik dźwięku WebSid (WASM, deflate + base64)
+    ├── logic/
+    │   ├── generated/             # AUTO: table1.ts, table2.ts, table3.ts, music.ts — oryginalne procedury w TS
+    │   ├── mechanicusEngine.ts    # Silnik gry: menu, start stołu, klatka 50 Hz, trainery, koniec gry
+    │   ├── memory.ts              # Pamięć gry (dane pod oryginalnymi adresami) i tablica procedur
+    │   └── hardware.ts            # Rejestry widziane przez logikę: sprite'y, kolory, SID, matryca klawiatury
+    ├── graphics/
+    │   ├── screenRenderer.ts      # Rysowanie bitmapy multicolor, ekranu tekstowego i sprite'ów (384×272)
+    │   └── crtShader.ts           # Nakładka WebGL „CRT raster” (kolor / B/W / mono)
     ├── audio/
     │   ├── webSid6581Core.ts      # WebSid sterowany rejestr po rejestrze (profile 6581 R2/R4, 8580)
     │   └── sidAudio.ts            # Kolejka zapisów SID z każdej klatki → Web Audio
-    ├── graphics/crtShader.ts      # Nakładka WebGL „CRT raster” (kolor / B/W / mono)
-    ├── input/keyboardMap.ts       # Klawiatura PC → matryca klawiatury C64
+    ├── input/
+    │   ├── c64Keys.ts             # Pozycje klawiszy w matrycy, której używają oryginalne procedury
+    │   └── keyboardMap.ts         # Klawiatura PC → klawisze gry
     ├── phaser/
-    │   ├── MechanicusScene.ts     # Pętla 50,125 Hz PAL, tekstura ekranu, wejście, polecenia z UI
+    │   ├── MechanicusScene.ts     # Pętla 50,125 Hz, tekstura ekranu, natychmiastowe wejście, polecenia z UI
     │   ├── MechanicusBridge.ts    # Szyna React ↔ Phaser
     │   ├── screenLayout.ts        # Skalowanie z kwadratowym pikselem (pełna ramka PAL / przycięta)
     │   ├── canvasResize.ts        # Synchronizacja rozmiaru canvasa
@@ -66,76 +81,69 @@ scripts/                           # Build PWA/portali, ikony, testy (node --tes
 
 ## 1. Jak działa port
 
-- `tools/build-data.mjs` asembluje `asm/` (`tools/asm2bin.py`) i zapisuje dokładnie te bajty, które są
-  zdefiniowane w źródłach: obraz programu `$07d4–$fff5`, trzy spakowane stoły (tak jak loader czyta je
-  z dyskietki) oraz font menu `$ca00–$cbff`. Wynik jest kompresowany i osadzany w kodzie.
-- `MechanicusMachine.boot()` ładuje obraz i startuje od oryginalnego punktu wejścia `$0af3`: intro `$8000`,
-  potem menu, highscores i gra. Wywołanie fastloadera (`jsr $0987` pod `$08ec`) jest przechwytywane:
-  wybrany stół trafia od razu do `$1c00`, po czym gra sama go rozpakowuje (`jmp $1f80`).
-- Emulator nie używa ROM-ów (gra ich nie czyta). Sterowanie trafia do gry przez matrycę klawiatury CIA.
-  RESTORE to prawdziwe NMI.
-- Scena Phaser liczy klatki akumulatorem czasu (50,125 Hz PAL, niezależnie od odświeżania monitora),
-  przy przeskoku nadrabia maksymalnie 4 klatki i zatrzymuje emulację przy ukrytej karcie, pauzie
-  i otwartych opcjach.
-- VIC-II jest emulowany z dokładnością potrzebną oryginalnym efektom rastrowym:
-  - **sekwencer sprite'ów** (MCBASE/DMA, ponowne wyzwalanie). Gwiazdy na ekranie GAME OVER to dwa sprite'y
-    przestawiane co 21 linii przez procedurę `$ec05–$f9cd` liczoną co do cyklu.
-  - **kradzież cykli** przez DMA sprite'ów i badline'y;
-  - **przerzutnik ramki pionowej i stan idle**. Ekran gry otwiera dolną ramkę w linii 249
-    (`$d011` `$3b`→`$35`), dlatego „GET READY PLAYER 1” jest wyświetlane pod stołem.
-- Fizykę kulki porównano z VICE (rdzeń x64 w WASM): ten sam stan RAM/CPU/VIC/CIA daje bit w bit
-  identyczne pozycje, prędkości i odbicia przez tysiące kroków fizyki. Miękkie, „gumowe” odbicia
-  (strata 1/16 prędkości w `$3771`) i ruchome przeszkody są więc oryginalne.
+- `npm run data` (`tools/build-data.mjs`):
+  1. asembluje `asm/` (`tools/asm2bin.py`);
+  2. rozpakowuje trzy stoły natywnym dekompresorem `tools/depack.mjs`;
+  3. tłumaczy kod stołów (`$1c00–$3fff`) i odtwarzacz muzyki (`$1000–$1bff`) na TypeScript
+     (`tools/recomp.mjs`):
+     - każda oryginalna procedura staje się funkcją TS (`f22b6()`, `f3577()`, …), a skoki wewnątrz procedury
+       maszyną stanów `switch`;
+     - `jsr` to wywołanie funkcji, `rts` to `return`;
+     - dane (bitmapa `$4000`, tablice krawędzi `$5400/$7200`, tablice odbić `$8c00`, zmienne) zostają pod
+       oryginalnymi adresami, dlatego fizyka liczy dokładnie to samo co w 1991 roku;
+     - procedury: stół 1 — 84, stół 2 — 76, stół 3 — 85.
+- `MechanicusEngine.step()` to jedna klatka PAL. Kolejno wywołuje procedury, które w oryginale były
+  przerwaniami rastra (np. stół 1: `$2de5`, `$2e06`, `$2e20`, `$2e4e`, `$2e6f`, `$2d09`, `$22b6`), a potem
+  jeden przebieg pętli głównej, która odświeża panel. Klatka logiki zajmuje ok. **0,1–0,15 ms**.
+- **Wejście bez opóźnień:** naciśnięcie klawisza trafia od razu do matrycy klawiatury czytanej przez oryginalne
+  procedury, więc flipper rusza w najbliższej klatce gry. Nie ma już buforowania (`MIN_HOLD_FRAMES`) ani mieszania
+  klatek (SMOOTH MOTION), które dodawały opóźnienie. Bardzo krótkie stuknięcie (krótsze niż klatka) jest
+  przytrzymywane przez dokładnie jedną klatkę, żeby nie zginęło.
+- Zgodność sprawdzono offline z oryginalnym kodem: ta sama sekwencja klawiszy daje przez 3000 klatek na
+  każdym stole klatka w klatkę identyczną pozycję i prędkość kulki oraz położenie flipperów. Obraz z renderera
+  zgadza się z oryginałem z dokładnością do kilkudziesięciu pikseli na klatkę.
 
-## 2. Stoły, intro i highscores
+## 2. Stoły
 
-- Wszystkie **3 oryginalne stoły** (LEVEL 1–3) wybiera się w menu klawiszem F7, jak w oryginale (albo w opcjach).
-- **Oryginalne intro** z dłonią, logo Hitech Studio i muzyką. SPACE albo dotknięcie ekranu przechodzi do menu.
-- Tabela **HIGHSCORES** (`$fdd4–$fee3`) jest zapisywana w `localStorage` (`mechanicus_highscores_v1`),
-  zamiast na dyskietce. W opcjach można przywrócić tabelę fabryczną.
+- Wszystkie **3 oryginalne stoły** (LEVEL 1–3) wybiera się w menu klawiszem F7 (albo w opcjach).
+- Gra wieloosobowa (1–4 graczy, F5) działa jak w oryginale: gracze grają na zmianę i każdy ma własne kulki.
+  Blok graczy (`$1f86–$1fad`) jest przygotowywany tak jak w oryginalnym menu (`$b47d`).
+- Po utracie ostatniej kulki pojawia się ekran **GAME OVER** z wynikami graczy. Esc w czasie gry to oryginalny
+  RESTORE, czyli powrót do menu (RESTORE + ← to pauza z oryginału).
 
 ## 3. Trainery
 
-Trainery to łatki kodu zakładane w rozpakowanym kodzie aktywnego stołu i zdejmowane po wyłączeniu
-(stan sprawdzany co klatkę; każda łatka weryfikuje oryginalne bajty):
+Trainery są wpięte w wygenerowany kod dokładnie w miejscach, które w oryginale były łatkami bajtów.
+Przełączniki działają od razu, także w trakcie gry:
 
 | Trainer | Co zmienia | Stół 1 / 2 / 3 |
 |---|---|---|
-| **INFINITE BALLS** | `lda $1f87,x / sec / sbc #$01` → `sbc #$00` (licznik kulek BCD) | `$2a99` / `$2a47` / `$2a88` |
-| **INFINITE TIME** | odliczanie co sekundę w przerwaniu rastra `lda #$01 / jsr sub` → NOP | `$2dca` / `$2d2e` / `$2d7a` |
-| … oraz kara czasowa | `lda #$10 / jsr sub` (−10 s za utraconą kulkę w fazie czasowej) → NOP | `$27d7` / `$27ae` / `$27d6` |
+| **INFINITE BALLS** | `sbc #$01` na liczniku kulek (BCD) działa jak `sbc #$00` | `$2a9d` / `$2a4b` / `$2a8c` |
+| **INFINITE TIME** | pomija odliczanie co sekundę (`jsr sub_time`) | `$2dcc` / `$2d30` / `$2d7c` |
+| … oraz kara czasowa | pomija −10 s za utraconą kulkę w fazie czasowej | `$27d9` / `$27b0` / `$27d8` |
 
-Działanie każdego trainera sprawdzają testy, które uruchamiają prawdziwy kod gry (`scripts/tests/emulator.test.mjs`).
+Działanie trainerów sprawdzają testy `scripts/tests/engine.test.mjs`.
 
 ## 4. Dźwięk
 
-Gra sama gra swoją muzykę i efekty. Emulator zbiera zapisy rejestrów `$d400–$d418` z każdej klatki
-i przekazuje je do silnika **WebSid (WASM)**. Ten generuje dźwięk 6581/8580 w Web Audio z buforem
-kilku klatek. Do wyboru są profile **MOS 6581 R2** (domyślny), **6581 R4** i **8580**. Przełącznik MUSIC
-Przełączniki **MUSIC** i **FX** w opcjach to te same flagi, co w oryginalnym menu (ikony nuty i „FX”):
-MUSIC (F1) to muzyka w intro, menu i highscores, a FX (F3) to cały dźwięk podczas gry na stole
-(wyłączenie ustawia głośność odtwarzacza `$1511` na 0). Działają w obie strony: zmiana w opcjach
-od razu zmienia ikonę w menu C64, a zmiana klawiszem w menu jest widoczna w opcjach. Dźwięk przeglądarki
-(SOUND) startuje wyłączony, bo przeglądarki wymagają gestu użytkownika.
+Oryginalny odtwarzacz muzyki i efektów (`$1000–$1bff`, Markus Müller) też jest przetłumaczony na TypeScript.
+Zapisy rejestrów `$d400–$d418` z każdej klatki trafiają do silnika **WebSid (WASM)**, który tylko syntezuje
+dźwięk 6581/8580 w Web Audio. Do wyboru są profile **MOS 6581 R2** (domyślny), **6581 R4** i **8580**.
+**MUSIC** (F1) to muzyka w menu i na ekranie końca gry, a **FX** (F3) to dźwięk podczas gry na stole.
+Wyłączenie FX ustawia głośność odtwarzacza `$1511` na 0, tak jak w oryginale. Dźwięk przeglądarki (SOUND)
+startuje wyłączony, bo przeglądarki wymagają gestu użytkownika.
 
 ## 5. Grafika i interfejs
 
+- `ScreenRenderer` rysuje linia po linii oryginalną bitmapę multicolor stołu, sprite'y (kulka, flippery,
+  cele) i napisy w otwartej dolnej ramce („GET READY PLAYER 1”). Te napisy pochodzą z innego banku pamięci
+  wideo. Stan rejestrów jest zapisywany po każdej procedurze rastrowej, więc podziały ekranu są zachowane.
 - Palety **Pepto**, **Colodore** i **VICE**. Do wyboru pełna ramka PAL 384×272 albo przycięta 352×232.
-- **SMOOTH MOTION** (domyślnie włączone): na każdym odświeżeniu monitora (60/120/144 Hz) pokazuje
-  ważoną mieszankę dwóch ostatnich klatek PAL 50 Hz. Bez tego co ~6. klatka monitora powtarza obraz i kulka
-  „skacze”. Dotyczy tylko prezentacji: emulacja i fizyka się nie zmieniają, a koszt to ~20 ms opóźnienia obrazu.
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
-- Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`). Ikony PWA zawierają oryginalne logo
-  z menu, przechwycone z emulatora (`npm run data:logo`).
-- Sekcja **ORIGINAL MENU** w opcjach ustawia liczbę graczy (1–4, F5) i stół (1–3, F7) bezpośrednio
-  w zmiennych oryginalnego menu. Ikony w menu C64 zmieniają się tak samo jak po naciśnięciu klawisza.
-  Gra wieloosobowa działa jak w oryginale: gracze grają na zmianę, każdy ma własne kulki i wpis do highscores.
-- Ekran C64 rysowany jest linia po linii ze stanem rejestrów z końca widocznej części linii. Dzięki temu
-  przełączenia trybu w przerwaniach rastra, zgrane w oryginale co do cyklu z ramką, nie dają artefaktów
-  (np. linii śmieci pod napisem COPYRIGHT w menu).
-- **Przyciski dotykowe** (auto/on/off) zmieniają się zależnie od ekranu: na stole LEWY/PRAWY flipper,
-  LAUNCH, NUDGE i F3/F5/F7; w menu F1/F3/F5/F7, H i START; w highscores klawiatura do wpisania imienia;
-  w intro SKIP. Ekran gry automatycznie robi im miejsce.
+- Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`).
+- Sekcja **MENU** w opcjach ustawia liczbę graczy (1–4) i stół (1–3).
+- **Przyciski dotykowe** (auto/on/off): na stole LEWY/PRAWY flipper, LAUNCH i NUDGE; w menu F1/F3/F5/F7
+  i START; na ekranie końca gry CONTINUE.
 
 ## 6. Sterowanie
 
@@ -146,7 +154,7 @@ od razu zmienia ikonę w menu C64, a zmiana klawiszem w menu jest widoczna w opc
 | Wystrzelenie kulki | F1 / F3 / F5 / F7, ↑ | F1/F3/F5/F7 |
 | Szturchnięcie stołu | Spacja, ↓ | SPACE |
 | Powrót do menu | Esc / Page Up (przycisk MENU) | RESTORE |
-| Menu | F1 muzyka (MUSIC), F3 dźwięk na stole (FX), F5 gracze 1–4, F7 stół 1–3, H highscores, Spacja start | |
+| Menu | F1 muzyka, F3 dźwięk na stole (FX), F5 gracze 1–4, F7 stół 1–3, Spacja start | |
 | Pauza / Opcje | F9 / F10 (albo przyciski w nagłówku) | |
 
 ## 7. Uruchamianie, budowanie i wdrażanie
@@ -159,15 +167,16 @@ npm run dev
 
 ### Testy, kontrola typów i budowanie produkcyjne
 ```bash
-# Testy: emulator + oryginalny kod (start, 3 stoły, trainery), WebSid WASM, UI, CRT, PWA, portale
+# Testy: silnik natywny (3 stoły, natychmiastowe wejście, trainery, koniec gry, renderer, tłumacz),
+# WebSid WASM, UI, CRT, PWA, portale
 npm test
 
 # Sprawdzenie TypeScript
 npx tsc --noEmit -p .
 
-# Odtworzenie danych z asm/ (wymaga python3) i ikon z logo
+# Odtworzenie danych i wygenerowanej logiki z asm/ (wymaga python3) oraz ikon
 npm run data
-npm run data:logo
+npm run generate:icons
 
 # 1. Jednoplikowy build HTML (dist/index.html — działa nawet lokalnie offline)
 npm run build
@@ -176,7 +185,7 @@ npm run build
 npm run build:pwa
 ```
 
-> **Uwaga o wdrożeniu PWA:** Folder `dist-pwa/` można wgrać na dowolny hosting statyczny HTTPS (również w podkatalogu). Przy każdej nowej wersji Service Worker automatycznie pobiera zaktualizowaną paczkę i przeładowuje aplikację w intro lub menu.
+> **Uwaga o wdrożeniu PWA:** Folder `dist-pwa/` można wgrać na dowolny hosting statyczny HTTPS (również w podkatalogu). Przy każdej nowej wersji Service Worker automatycznie pobiera zaktualizowaną paczkę i przeładowuje aplikację w menu.
 
 ### Buildy multifile dla portali gamingowych
 
@@ -205,8 +214,8 @@ Service Workera. Zwykłe `npm run build` nadal tworzy samowystarczalny singlefil
 - **Gryfek:** standardowa paczka HTML5 bez SDK; szczegółowe wymagania integracji należy potwierdzić z portalem.
 
 Aplikacja publikuje bieżącą scenę jako `<html data-scene>` i zdarzenie `mechanicus:scene`:
-`GameScene` w czasie gry na stole, `TitleScene` w intro i menu, `ScoresScene` w highscores
-(wpisywanie imienia), `PausedScene` przy pauzie i otwartych opcjach. Aktualizacja PWA przeładowuje
+`GameScene` w czasie gry na stole, `TitleScene` w menu, `ScoresScene` na ekranie końca gry,
+`PausedScene` przy pauzie i otwartych opcjach. Aktualizacja PWA przeładowuje
 aplikację tylko w `TitleScene`. Adaptery portali raportują na tej podstawie start i stop rozgrywki.
 Brak SDK poza portalem nie blokuje gry.
 
@@ -214,6 +223,6 @@ Brak SDK poza portalem nie blokuje gry.
 
 Adres kanoniczny i adresy OG/X: `https://loleus.github.io/mechanicus/`.
 Autor portu: **LUKAMI — loleus@gmail.com**. `public/screen.jpg` (1920×1080) to menu i pierwszy stół
-z emulatora. Plik jest wskazany w Open Graph, karcie X `summary_large_image` i manifeście PWA.
+z oryginalną grafiką. Plik jest wskazany w Open Graph, karcie X `summary_large_image` i manifeście PWA.
 Ikony favicon, Apple i PWA zawierają oryginalne logo z menu gry złożone w dwie linie („MECHA” / „NICUS”).
 Odtwarza je `npm run generate:icons`.

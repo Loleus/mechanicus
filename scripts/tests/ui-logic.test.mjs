@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './helpers/tsload.mjs';
 
-const { C64_KEYS } = load('src/mechanicus/emu/c64.ts');
+const { C64_KEYS } = load('src/mechanicus/input/c64Keys.ts');
 const { mapKeyboardCode, mapSpecialCode } = load('src/mechanicus/input/keyboardMap.ts');
 const { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } = load('src/mechanicus/phaser/screenLayout.ts');
 const { sanitizeSettings, DEFAULT_SETTINGS, CRT_MODE_DEFAULTS } = load('src/mechanicus/settings.ts');
@@ -15,7 +15,7 @@ const CODES = [
 ];
 
 test('every mapped PC key resolves to a real C64 matrix key in every mode', () => {
-  for (const mode of ['intro', 'menu', 'highscores', 'loading', 'playing']) {
+  for (const mode of ['menu', 'gameover', 'playing']) {
     for (const code of CODES) {
       const keys = mapKeyboardCode(code, mode);
       assert.ok(keys && keys.length, `${code} in ${mode}`);
@@ -31,8 +31,8 @@ test('table controls: both SHIFTs are flippers, F1 launches, SPACE nudges, Esc =
   assert.deepEqual(mapKeyboardCode('ArrowRight', 'playing'), ['RSHIFT']);
   assert.deepEqual(mapKeyboardCode('ArrowUp', 'playing'), ['F1']);
   assert.deepEqual(mapKeyboardCode('ArrowDown', 'playing'), ['SPACE']);
-  // name entry keeps letters
-  assert.deepEqual(mapKeyboardCode('KeyZ', 'highscores'), ['Z']);
+  // outside a table letters stay letters
+  assert.deepEqual(mapKeyboardCode('KeyZ', 'menu'), ['Z']);
   assert.equal(mapSpecialCode('Escape'), 'restore');
   assert.equal(mapKeyboardCode('F9', 'playing'), null); // reserved for pause
 });

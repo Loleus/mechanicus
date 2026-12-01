@@ -2,3 +2,4 @@ node_modules/
 dist/
 dist-pwa/
 dist-portals/
+__pycache__/

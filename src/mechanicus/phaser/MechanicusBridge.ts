@@ -1,12 +1,12 @@
-// Tiny pub/sub between the React shell and the Phaser scene that owns the emulated C64.
+// Tiny pub/sub between the React shell and the Phaser scene that owns the game engine.
 
-import type { C64Key } from '../emu/c64';
-import type { MachineMode } from '../emu/mechanicusMachine';
+import type { C64Key } from '../input/c64Keys';
+import type { GameMode } from '../logic/mechanicusEngine';
 import type { MechanicusSettings } from '../settings';
 
 export interface MechanicusSnapshot {
-  /** Which original screen is running. */
-  mode: MachineMode;
+  /** Which screen is shown. */
+  mode: GameMode;
   paused: boolean;
   /** Table selected in the menu (1..3) — also the table being played. */
   table: number;
@@ -29,7 +29,6 @@ export type MechanicusCommand =
   /** Original menu F5 / F7 — only accepted while the menu is shown. */
   | { type: 'set_players'; count: number }
   | { type: 'set_table'; table: number }
-  | { type: 'reset_highscores' }
   | { type: 'set_reserved'; top: number; bottom: number }
   | { type: 'update_settings'; patch: Partial<MechanicusSettings> };
 

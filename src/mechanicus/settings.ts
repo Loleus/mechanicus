@@ -2,7 +2,7 @@
 // browsers require a user gesture, so SOUND always starts OFF.
 
 import type { SidProfile } from './audio/webSid6581Core';
-import type { PaletteName } from './emu/c64';
+import type { PaletteName } from './graphics/screenRenderer';
 
 export interface TrainerSettings {
   infiniteBalls: boolean;
@@ -19,11 +19,6 @@ export interface MechanicusSettings {
   palette: PaletteName;
   /** Show the full PAL border (384x272) instead of the trimmed 352x232 view. */
   fullBorder: boolean;
-  /**
-   * Blend the two latest emulated 50 Hz frames on every display refresh, so motion stays even
-   * on 60/120/144 Hz screens instead of juddering (presentation only; emulation is unchanged).
-   */
-  smoothMotion: boolean;
   crtEnabled: boolean;
   crtAntialiasing: boolean;
   /** Multiplier vs 1 native C64 scanline (0.5 .. 2.5). */
@@ -48,7 +43,6 @@ export const DEFAULT_SETTINGS: MechanicusSettings = {
   soundEnabled: false,
   palette: 'pepto',
   fullBorder: false,
-  smoothMotion: true,
   crtEnabled: true,
   ...CRT_MODE_DEFAULTS.color,
   crtColorMode: 'color',
@@ -70,7 +64,6 @@ export function sanitizeSettings(raw: Partial<MechanicusSettings> | null | undef
     soundEnabled: false,
     palette: PALETTE_NAMES.includes(p.palette as PaletteName) ? (p.palette as PaletteName) : d.palette,
     fullBorder: typeof p.fullBorder === 'boolean' ? p.fullBorder : d.fullBorder,
-    smoothMotion: typeof p.smoothMotion === 'boolean' ? p.smoothMotion : d.smoothMotion,
     crtEnabled: typeof p.crtEnabled === 'boolean' ? p.crtEnabled : d.crtEnabled,
     crtAntialiasing: typeof p.crtAntialiasing === 'boolean' ? p.crtAntialiasing : d.crtAntialiasing,
     crtRasterWidth: clamp(p.crtRasterWidth, 0.5, 2.5, d.crtRasterWidth),

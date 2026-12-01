@@ -101,15 +101,14 @@ function SwitchButton({ label, on, title, onClick }: { label: string; on: boolea
 
 export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
   const settings = snapshot.settings;
-  const [confirmScores, setConfirmScores] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const inMenu = snapshot.mode === 'menu';
 
   useEffect(() => {
-    if (!confirmScores && !confirmReset) return;
-    const t = window.setTimeout(() => { setConfirmScores(false); setConfirmReset(false); }, 3500);
+    if (!confirmReset) return;
+    const t = window.setTimeout(() => setConfirmReset(false), 3500);
     return () => window.clearTimeout(t);
-  }, [confirmScores, confirmReset]);
+  }, [confirmReset]);
 
   const update = (patch: Partial<MechanicusSettings>) => {
     mechanicusBridge.send({ type: 'update_settings', patch });
@@ -147,7 +146,6 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
               />
             </div>
             <ToggleRow label="FULL PAL BORDER" checked={settings.fullBorder} onChange={(fullBorder) => update({ fullBorder })} />
-            <ToggleRow label="SMOOTH MOTION" checked={settings.smoothMotion} onChange={(smoothMotion) => update({ smoothMotion })} />
             <ToggleRow label="CRT RASTER SHADER" checked={settings.crtEnabled} palette="blue" onChange={(crtEnabled) => update({ crtEnabled })} />
             {settings.crtEnabled && (
               <div className="space-y-2 border-t border-slate-800/80 pt-1.5">
@@ -204,13 +202,13 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
               <SwitchButton
                 label="MUSIC"
                 on={snapshot.music}
-                title="Original menu F1: music in the title, menu and highscores"
+                title="Menu F1: music in the menu and game-over screens"
                 onClick={() => mechanicusBridge.send({ type: 'set_music', on: !snapshot.music })}
               />
               <SwitchButton
                 label="FX"
                 on={snapshot.fx}
-                title="Original menu F3: sound effects while playing a table"
+                title="Menu F3: sound effects while playing a table"
                 onClick={() => mechanicusBridge.send({ type: 'set_fx', on: !snapshot.fx })}
               />
             </div>
@@ -224,7 +222,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
             </div>
           </Section>
 
-          <Section title="ORIGINAL MENU">
+          <Section title="MENU">
             <div className={inMenu ? '' : 'pointer-events-none opacity-45'} aria-disabled={!inMenu}>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <C64BitmapText text="PLAYERS (F5)" height={9} palette="white" />
@@ -281,21 +279,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
             />
           </Section>
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmScores) { setConfirmScores(true); return; }
-                setConfirmScores(false);
-                mechanicusBridge.send({ type: 'reset_highscores' });
-              }}
-              className={`flex min-w-0 items-center justify-center rounded border px-1 py-2 transition ${
-                confirmScores ? 'border-rose-400 bg-rose-700/80' : 'border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/40'
-              }`}
-              aria-label="Reset highscores"
-            >
-              <C64BitmapText text={confirmScores ? 'CONFIRM?' : 'RESET SCORES'} height={8} palette={confirmScores ? 'white' : 'red'} />
-            </button>
+          <div className="grid grid-cols-1 gap-2 pt-1">
             <button
               type="button"
               onClick={() => {
@@ -307,9 +291,9 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
               className={`flex min-w-0 items-center justify-center rounded border px-1 py-2 transition ${
                 confirmReset ? 'border-rose-400 bg-rose-700/80' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
               }`}
-              aria-label="Reset C64"
+              aria-label="Restart game"
             >
-              <C64BitmapText text={confirmReset ? 'CONFIRM?' : 'RESET C64'} height={8} palette={confirmReset ? 'white' : 'muted'} />
+              <C64BitmapText text={confirmReset ? 'CONFIRM?' : 'RESTART GAME'} height={8} palette={confirmReset ? 'white' : 'muted'} />
             </button>
           </div>
         </div>

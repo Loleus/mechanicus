@@ -9,12 +9,11 @@ const ROWS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 const MENU: ReadonlyArray<readonly [string, string]> = [
-  ['SPACE', 'START GAME / SKIP INTRO'],
+  ['SPACE', 'START GAME'],
   ['F1', 'MUSIC ON/OFF'],
   ['F3', 'FX (TABLE SOUND) ON/OFF'],
   ['F5', 'NUMBER OF PLAYERS'],
   ['F7', 'SELECT TABLE 1-3'],
-  ['H', 'HIGHSCORES'],
 ];
 
 function Table({ rows }: { rows: ReadonlyArray<readonly [string, string]> }) {
@@ -61,8 +60,8 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
           </div>
           <div className="rounded-lg border border-slate-800 bg-[#060a14] p-2.5 text-[11px] leading-snug text-slate-300">
             Mechanicus (1991) — Andrew Miller (code), Tohi (graphics), Markus Müller / Sidbusters (music),
-            Hitech Studio for CP Verlag. The original machine code runs unchanged on an embedded C64;
-            new highscores are typed with the keyboard and confirmed with RETURN.
+            Hitech Studio for CP Verlag. Native web port: the original table logic, translated routine by
+            routine into TypeScript, runs at 50 frames per second; keys reach the game in the next frame.
           </div>
         </div>
       </div>

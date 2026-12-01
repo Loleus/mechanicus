@@ -9,7 +9,6 @@
     "build": "vite build",
     "generate:icons": "node scripts/generate-icons.mjs",
     "data": "node tools/build-data.mjs",
-    "data:logo": "node tools/build-logo.mjs && node scripts/generate-icons.mjs",
     "preview": "vite preview",
     "build:pwa": "node scripts/build.mjs pwa",
     "build:yandex": "node scripts/build.mjs yandex",

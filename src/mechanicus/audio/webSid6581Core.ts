@@ -4,7 +4,7 @@
 //
 // Mechanicus mode: WebSid is loaded with a 2-byte "silent" PSID (init/play = RTS) so its own 6502
 // never touches the chip. The SID registers are driven directly, frame by frame, with the writes
-// produced by the original game code running on the C64 core (emu/c64.ts).
+// produced by the original music/FX player translated to TypeScript (logic/generated/music.ts).
 
 import { inflateSync } from 'fflate';
 import { WEBSID_WASM_DEFLATED_BASE64 } from '../data/webSidWasmBinary';
@@ -250,7 +250,7 @@ export class WebSid6581Core {
   }
 
   /**
-   * Synthesises one emulated video frame of audio (~1/50 s) with the current register state.
+   * Synthesises one game frame of audio (~1/50 s) with the current register state.
    * Returns a view that is only valid until the next call.
    */
   public renderFrame(): Float32Array {

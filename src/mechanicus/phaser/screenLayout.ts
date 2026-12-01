@@ -1,4 +1,4 @@
-// Fits the emulated PAL screen into the viewport (between the header and the touch controls).
+// Fits the PAL screen into the viewport (between the header and the touch controls).
 
 export interface ScreenSource {
   /** Visible part of the 384x272 frame. */

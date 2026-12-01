@@ -76,7 +76,7 @@ export function App() {
     typeof document !== 'undefined' &&
     Boolean(document.documentElement.requestFullscreen || (document.documentElement as FullscreenElement).webkitRequestFullscreen);
 
-  // Mount Phaser (and the emulated C64) once.
+  // Mount Phaser (and the game engine) once.
   useEffect(() => {
     const unsub = mechanicusBridge.onState(setSnapshot);
     const game = createMechanicusGame(CANVAS_HOST_ID);
@@ -101,16 +101,16 @@ export function App() {
     // TitleScene (intro/menu) is where the PWA updater may reload; never during play or name entry.
     const scene = paused
       ? 'PausedScene'
-      : snapshot.mode === 'playing' || snapshot.mode === 'loading'
+      : snapshot.mode === 'playing'
         ? 'GameScene'
-        : snapshot.mode === 'highscores'
+        : snapshot.mode === 'gameover'
           ? 'ScoresScene'
           : 'TitleScene';
     document.documentElement.dataset.scene = scene;
     window.dispatchEvent(new CustomEvent('mechanicus:scene', { detail: scene }));
   }, [snapshot?.mode, paused]);
 
-  // The emulated C64 (and its SID) stops completely while paused or while a window is open.
+  // The game (and its SID sound) stops completely while paused or while a window is open.
   useEffect(() => {
     mechanicusBridge.send({ type: 'set_paused', paused });
   }, [paused]);

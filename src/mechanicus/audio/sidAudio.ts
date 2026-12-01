@@ -1,6 +1,7 @@
-// Authentic Mechanicus sound: the ORIGINAL music/FX player ($1500, Markus Müller / Sidbusters)
-// runs inside the emulated C64. Every SID register write of each emulated frame is queued here
-// and replayed into the cycle-accurate DeepSID WebSid WASM (MOS 6581 R2/R4 or 8580).
+// Authentic Mechanicus sound: the ORIGINAL music/FX player ($1500, Markus Müller / Sidbusters),
+// translated to TypeScript (logic/generated/music.ts), runs once per game frame. Every SID register
+// write of a frame is queued here and replayed into the DeepSID WebSid WASM SID chip
+// (MOS 6581 R2/R4 or 8580) — WebSid is used for sound synthesis only.
 //
 // - SOUND is always OFF on a fresh load (autoplay rules); turning it ON unlocks WebAudio.
 // - MUSIC maps to the game's own music switches (menu F1 / F3), FX are part of the game and
@@ -9,12 +10,12 @@
 
 import { WebSid6581Core, type SidProfile } from './webSid6581Core';
 
-/** Emulated frames per scheduled WebAudio buffer (2 x 20 ms). */
+/** Game frames per scheduled WebAudio buffer (2 x 20 ms). */
 const FRAMES_PER_CHUNK = 2;
 /** How far ahead audio is scheduled; keeps latency low enough for flipper FX. */
 const LOOKAHEAD_SECONDS = 0.1;
 const SCHEDULER_INTERVAL_MS = 15;
-/** Frames waiting longer than this are merged (emulator ran ahead, e.g. tab was throttled). */
+/** Frames waiting longer than this are merged (game ran ahead, e.g. tab was throttled). */
 const MAX_QUEUED_FRAMES = 8;
 const OUTPUT_GAIN = 1.6;
 
@@ -26,7 +27,7 @@ class SidAudioEngine {
   private sidProfile: SidProfile = '6581-r2';
   private soundEnabled = false;
   private backgroundPaused = false;
-  private emulationPaused = false;
+  private gamePaused = false;
   private timer: number | null = null;
   private nextTime = 0;
   private readonly queue: number[][] = [];
@@ -36,7 +37,7 @@ class SidAudioEngine {
   private readonly sources = new Set<AudioBufferSourceNode>();
 
   private get active(): boolean {
-    return this.soundEnabled && !this.backgroundPaused && !this.emulationPaused;
+    return this.soundEnabled && !this.backgroundPaused && !this.gamePaused;
   }
 
   /** Call inside a user gesture (SOUND: ON) so Safari/Firefox allow the AudioContext. */
@@ -101,14 +102,14 @@ class SidAudioEngine {
     this.sync();
   }
 
-  /** The emulator is paused (PAUSE / options): hold the SID state, output silence. */
-  public setEmulationPaused(paused: boolean): void {
-    if (this.emulationPaused === paused) return;
-    this.emulationPaused = paused;
+  /** The game is paused (PAUSE / options): hold the SID state, output silence. */
+  public setGamePaused(paused: boolean): void {
+    if (this.gamePaused === paused) return;
+    this.gamePaused = paused;
     this.sync();
   }
 
-  /** Register writes of one emulated frame: flat [reg, value, reg, value, ...]. */
+  /** Register writes of one game frame: flat [reg, value, reg, value, ...]. */
   public pushFrame(writes: number[]): void {
     for (let i = 0; i < writes.length; i += 2) this.shadow[writes[i]] = writes[i + 1];
     if (!this.active || !this.core) return;

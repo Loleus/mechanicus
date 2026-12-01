@@ -1,4 +1,4 @@
-/* Deterministic icons from the ORIGINAL Mechanicus menu logo pixels (captured from the emulated
+/* Deterministic icons from the ORIGINAL Mechanicus menu logo pixels (captured from the original
    C64 by tools/build-logo.mjs), no external assets. */
 import zlib from 'node:zlib';
 import fs from 'node:fs';

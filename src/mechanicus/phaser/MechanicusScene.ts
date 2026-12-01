@@ -1,16 +1,14 @@
-// Phaser scene hosting the emulated Commodore 64 running the original Mechanicus.
-//
-// Every display refresh the scene advances the C64 by as many PAL frames (50.125 Hz) as real time
-// requires, hands each frame's SID writes to the audio engine and uploads the VIC-II frame into a
-// canvas texture. The CRT raster shader (graphics/crtShader.ts) post-processes the Phaser canvas.
+// Phaser scene that owns the native Mechanicus engine: runs the original table logic (translated
+// to TypeScript) at the PAL frame rate, draws the screen with ScreenRenderer, streams the SID
+// register writes to the audio engine and feeds keyboard / touch input straight into the game.
 
 import Phaser from 'phaser';
 import { sidAudio } from '../audio/sidAudio';
-import { PAL_FPS, SCREEN_H, SCREEN_W, type C64Key } from '../emu/c64';
-import { MechanicusMachine, type MachineMode } from '../emu/mechanicusMachine';
 import { CrtOverlay } from '../graphics/crtShader';
-import { blendFrames } from '../graphics/frameBlend';
+import { PAL_FPS, SCREEN_H, SCREEN_W, ScreenRenderer } from '../graphics/screenRenderer';
+import type { C64Key } from '../input/c64Keys';
 import { mapKeyboardCode, mapSpecialCode } from '../input/keyboardMap';
+import { MechanicusEngine } from '../logic/mechanicusEngine';
 import { loadSettings, saveSettings, type MechanicusSettings } from '../settings';
 import { mechanicusBridge, type MechanicusCommand } from './MechanicusBridge';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER, type ScreenLayout } from './screenLayout';
@@ -19,11 +17,10 @@ const FRAME_MS = 1000 / PAL_FPS;
 /** Never try to catch up more than this after a stall (tab switch, debugger). */
 const MAX_CATCHUP_FRAMES = 4;
 const TEXTURE_KEY = 'c64-screen';
-/** The game scans the keyboard once per frame: a key must stay down at least this many frames. */
-const MIN_HOLD_FRAMES = 3;
 
 export class MechanicusScene extends Phaser.Scene {
-  private machine!: MechanicusMachine;
+  private engine!: MechanicusEngine;
+  private readonly screenRenderer = new ScreenRenderer();
   private settings: MechanicusSettings = loadSettings();
   private texture!: Phaser.Textures.CanvasTexture;
   private imageData!: ImageData;
@@ -37,17 +34,26 @@ export class MechanicusScene extends Phaser.Scene {
   private uiPaused = false;
   private hidden = false;
   private frameDirty = true;
-  /** Previous emulated frame (for SMOOTH MOTION frame blending) and the last blend weight shown. */
-  private readonly prevFrame = new Uint32Array(SCREEN_W * SCREEN_H);
-  private shownBlend = -1;
 
   /** Reference counts per C64 key (several PC keys / touch buttons may hold the same key). */
   private readonly held = new Map<C64Key, number>();
   /** PC key code → C64 keys it pressed (so key-up releases exactly what key-down pressed). */
   private readonly codeKeys = new Map<string, readonly C64Key[]>();
-  /** C64 frame at which each key went down, and releases deferred until MIN_HOLD_FRAMES passed. */
-  private readonly pressedAt = new Map<C64Key, number>();
-  private readonly deferredRelease = new Set<C64Key>();
+  /**
+   * Keys pressed and released again before the game ran a frame: they stay down for exactly one
+   * frame so even the shortest tap reaches the game (a press itself is never delayed).
+   */
+  private readonly pendingRelease = new Set<C64Key>();
+  private readonly seenDown = new Set<C64Key>();
+  /** Keys released after the last frame: the game has not yet seen them up. */
+  private readonly upNextFrame = new Set<C64Key>();
+  /**
+   * Re-presses that arrived before the game saw the previous release (very fast repeated taps, or
+   * a stalled frame). They go down right after one "key up" frame so no press is ever merged away.
+   */
+  private readonly deferredDown = new Set<C64Key>();
+  /** Touch "tap" commands: key -> frames left. */
+  private readonly taps = new Map<C64Key, number>();
 
   private lastSnapshotKey = '';
   private cleanupFns: Array<() => void> = [];
@@ -57,9 +63,11 @@ export class MechanicusScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.machine = new MechanicusMachine(this.settings.palette);
-    this.machine.trainer = { ...this.settings.trainer };
-    if (import.meta.env.DEV) (window as unknown as { __mechanicus?: MechanicusMachine }).__mechanicus = this.machine;
+    this.engine = new MechanicusEngine();
+    this.engine.trainer = { ...this.settings.trainer };
+    this.engine.onChange = () => this.emitState(true);
+    this.screenRenderer.setPalette(this.settings.palette);
+    if (import.meta.env.DEV) (window as unknown as { __mechanicus?: MechanicusEngine }).__mechanicus = this.engine;
 
     this.texture = this.textures.createCanvas(TEXTURE_KEY, SCREEN_W, SCREEN_H)!;
     this.imageData = this.texture.context.createImageData(SCREEN_W, SCREEN_H);
@@ -79,13 +87,13 @@ export class MechanicusScene extends Phaser.Scene {
       window.removeEventListener('blur', onBlur);
     });
 
-    // Tap / click on the intro skips to the menu, exactly like SPACE.
+    // Tap / click on the game-over screen continues, exactly like SPACE.
     this.input.on('pointerdown', () => {
       if (this.settings.soundEnabled) sidAudio.unlockFromUserGesture();
-      if (!this.uiPaused && this.machine.mode === 'intro') this.machine.tap('SPACE', 6);
+      if (!this.uiPaused && this.engine.mode === 'gameover') this.tap('SPACE', 2);
     });
 
-    // Pause emulation and audio while the tab is hidden.
+    // Pause the game and audio while the tab is hidden.
     const onVisibility = () => {
       this.hidden = document.hidden;
       if (this.hidden) this.releaseEverything();
@@ -115,7 +123,7 @@ export class MechanicusScene extends Phaser.Scene {
       for (const fn of this.cleanupFns.splice(0)) fn();
       this.crtOverlay?.destroy();
       this.crtOverlay = null;
-      sidAudio.setEmulationPaused(true);
+      sidAudio.setGamePaused(true);
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
     this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
@@ -128,36 +136,27 @@ export class MechanicusScene extends Phaser.Scene {
     }
     this.accumulator += Math.min(delta, 250);
     let frames = 0;
-    const smooth = this.settings.smoothMotion;
     while (this.accumulator >= FRAME_MS && frames < MAX_CATCHUP_FRAMES) {
       this.accumulator -= FRAME_MS;
-      if (smooth) this.prevFrame.set(this.machine.c64.frame);
-      sidAudio.pushFrame(this.machine.runFrame());
+      sidAudio.pushFrame(this.engine.step());
       frames++;
-      if (this.deferredRelease.size) this.flushDeferredReleases();
+      this.afterFrame();
     }
     if (frames === MAX_CATCHUP_FRAMES) this.accumulator = Math.min(this.accumulator, FRAME_MS);
-    if (frames > 0) this.frameDirty = true;
-    if (smooth) {
-      // Show the display refresh's position between the last two emulated frames (quantised so
-      // an unchanged weight does not re-upload the texture).
-      const t = Math.round((this.accumulator / FRAME_MS) * 16) / 16;
-      if (t !== this.shownBlend) { this.shownBlend = t; this.frameDirty = true; }
+    if (frames > 0) {
+      this.frameDirty = true;
+      this.uploadFrame();
+      this.emitState(false);
     }
-    if (frames > 0 || this.frameDirty) this.uploadFrame();
-    if (frames > 0) this.emitState(false);
   }
 
   // ---------------------------------------------------------------- video
   private uploadFrame(): void {
     if (!this.frameDirty) return;
     this.frameDirty = false;
-    const pixels = new Uint32Array(this.imageData.data.buffer);
-    if (this.settings.smoothMotion && this.shownBlend >= 0) {
-      blendFrames(this.prevFrame, this.machine.c64.frame, this.shownBlend, pixels);
-    } else {
-      pixels.set(this.machine.c64.frame);
-    }
+    const e = this.engine;
+    this.screenRenderer.render(e.screenMem, e.colorRam, e.bands);
+    new Uint32Array(this.imageData.data.buffer).set(this.screenRenderer.frame);
     this.texture.context.putImageData(this.imageData, 0, 0);
     this.texture.refresh();
   }
@@ -196,14 +195,14 @@ export class MechanicusScene extends Phaser.Scene {
     if (this.isTypingTarget(e) || e.metaKey || e.altKey) return;
     if (e.ctrlKey && e.code !== 'ControlLeft') return; // keep browser shortcuts (Ctrl+R, Ctrl+W...)
     if (down && (this.uiPaused || this.hidden)) return;
-    const mode = this.machine.mode;
+    const mode = this.engine.mode;
 
     const special = mapSpecialCode(e.code);
     if (special) {
       // RESTORE is only wired up (NMI handler) while a table is running: back to the menu.
-      if (down && !e.repeat && special === 'restore' && mode === 'playing') {
+      if (down && !e.repeat && special === 'restore' && mode !== 'menu') {
         e.preventDefault();
-        this.machine.restoreKey();
+        this.engine.restoreKey();
       }
       return;
     }
@@ -228,9 +227,9 @@ export class MechanicusScene extends Phaser.Scene {
     const n = this.held.get(key) ?? 0;
     this.held.set(key, n + 1);
     if (n === 0) {
-      this.deferredRelease.delete(key);
-      if (!this.pressedAt.has(key)) this.pressedAt.set(key, this.machine.c64.frameCount);
-      this.machine.keyDown(key);
+      this.seenDown.delete(key);
+      if (this.pendingRelease.has(key) || this.upNextFrame.has(key)) this.deferredDown.add(key);
+      else this.engine.keyDown(key); // takes effect in the very next game frame
     }
   }
 
@@ -239,35 +238,46 @@ export class MechanicusScene extends Phaser.Scene {
     if (n <= 0) return;
     if (n === 1) {
       this.held.delete(key);
-      const since = this.machine.c64.frameCount - (this.pressedAt.get(key) ?? 0);
-      if (since < MIN_HOLD_FRAMES) {
-        this.deferredRelease.add(key); // very short tap: keep it down until the game saw it
-      } else {
-        this.pressedAt.delete(key);
-        this.machine.keyUp(key);
-      }
+      if (this.deferredDown.has(key)) return; // afterFrame() presses it for exactly one frame
+      if (this.seenDown.has(key)) { this.engine.keyUp(key); this.upNextFrame.add(key); }
+      else this.pendingRelease.add(key); // tap shorter than a frame: release after one frame
     } else {
       this.held.set(key, n - 1);
     }
   }
 
-  private flushDeferredReleases(): void {
-    const now = this.machine.c64.frameCount;
-    for (const key of [...this.deferredRelease]) {
-      if (now - (this.pressedAt.get(key) ?? 0) >= MIN_HOLD_FRAMES) {
-        this.deferredRelease.delete(key);
-        this.pressedAt.delete(key);
-        this.machine.keyUp(key);
-      }
+  private tap(key: C64Key, frames: number): void {
+    if (this.taps.has(key)) return;
+    this.taps.set(key, Math.max(1, frames));
+    this.engine.keyDown(key);
+  }
+
+  /** Bookkeeping after each game frame (one-frame taps, touch taps). */
+  private afterFrame(): void {
+    this.upNextFrame.clear(); // the frame that just ran saw these keys up
+    for (const k of this.held.keys()) if (!this.deferredDown.has(k)) this.seenDown.add(k);
+    for (const k of this.pendingRelease) { this.engine.keyUp(k); this.upNextFrame.add(k); }
+    this.pendingRelease.clear();
+    for (const [k, left] of this.taps) {
+      if (left <= 1) { this.taps.delete(k); this.engine.keyUp(k); this.upNextFrame.add(k); } else this.taps.set(k, left - 1);
+    }
+    for (const k of this.deferredDown) {
+      if (this.upNextFrame.has(k)) continue;
+      this.deferredDown.delete(k);
+      this.engine.keyDown(k);
+      if (!this.held.has(k)) this.pendingRelease.add(k);
     }
   }
 
   private releaseEverything(): void {
     this.held.clear();
     this.codeKeys.clear();
-    this.pressedAt.clear();
-    this.deferredRelease.clear();
-    this.machine.releaseAll();
+    this.pendingRelease.clear();
+    this.seenDown.clear();
+    this.upNextFrame.clear();
+    this.deferredDown.clear();
+    this.taps.clear();
+    this.engine.releaseAll();
   }
 
   // -------------------------------------------------------------- bridge
@@ -280,46 +290,43 @@ export class MechanicusScene extends Phaser.Scene {
         this.unhold(cmd.key);
         break;
       case 'tap_key':
-        if (!this.uiPaused) this.machine.tap(cmd.key, cmd.frames ?? 5);
+        if (!this.uiPaused) this.tap(cmd.key, cmd.frames ?? 2);
         break;
       case 'restore':
-        if (this.machine.mode === 'playing') this.machine.restoreKey();
+        this.engine.restoreKey();
         break;
       case 'set_paused':
         this.uiPaused = cmd.paused;
         if (cmd.paused) this.releaseEverything();
-        sidAudio.setEmulationPaused(cmd.paused);
+        sidAudio.setGamePaused(cmd.paused);
         this.accumulator = 0;
         this.emitState(true);
         break;
       case 'reset_machine':
         this.releaseEverything();
         sidAudio.resetChip();
-        this.machine.boot();
-        this.machine.trainer = { ...this.settings.trainer };
+        this.engine.reset();
+        this.engine.trainer = { ...this.settings.trainer };
         this.accumulator = 0;
         this.frameDirty = true;
         this.uploadFrame();
         this.emitState(true);
         break;
       case 'set_music':
-        this.machine.setMusic(cmd.on);
+        this.engine.setMusic(cmd.on);
         this.emitState(true);
         break;
       case 'set_fx':
-        this.machine.setFx(cmd.on);
+        this.engine.setFx(cmd.on);
         this.emitState(true);
         break;
       case 'set_players':
-        this.machine.setPlayers(cmd.count);
+        this.engine.setPlayers(cmd.count);
         this.emitState(true);
         break;
       case 'set_table':
-        this.machine.setTable(cmd.table);
+        this.engine.setTable(cmd.table);
         this.emitState(true);
-        break;
-      case 'reset_highscores':
-        this.machine.resetHighscores();
         break;
       case 'set_reserved':
         this.reservedTop = Math.max(0, cmd.top);
@@ -341,15 +348,10 @@ export class MechanicusScene extends Phaser.Scene {
     };
     this.settings = next;
     saveSettings(next);
-    this.machine.trainer = { ...next.trainer };
-    if (this.machine.mode === 'playing') this.machine.applyTrainers();
+    this.engine.trainer = { ...next.trainer };
+    this.engine.applyTrainers();
     if (next.palette !== prev.palette) {
-      this.machine.setPalette(next.palette);
-    }
-    if (next.smoothMotion !== prev.smoothMotion || next.palette !== prev.palette) {
-      // Avoid blending against a stale frame (other palette / not tracked while disabled).
-      this.prevFrame.set(this.machine.c64.frame);
-      this.shownBlend = -1;
+      this.screenRenderer.setPalette(next.palette);
       this.frameDirty = true;
       this.uploadFrame();
     }
@@ -359,15 +361,15 @@ export class MechanicusScene extends Phaser.Scene {
   }
 
   private emitState(force: boolean): void {
-    const m = this.machine;
-    const mode: MachineMode = m.mode;
-    const key = `${mode}|${this.uiPaused}|${m.selectedLevel}|${m.players}|${m.music}|${m.fx}`;
+    const m = this.engine;
+    const mode = m.mode;
+    const key = `${mode}|${this.uiPaused}|${m.table}|${m.players}|${m.music}|${m.fx}`;
     if (!force && key === this.lastSnapshotKey) return;
     this.lastSnapshotKey = key;
     mechanicusBridge.emitState({
       mode,
       paused: this.uiPaused,
-      table: m.selectedLevel + 1,
+      table: m.table + 1,
       players: m.players,
       music: m.music,
       fx: m.fx,

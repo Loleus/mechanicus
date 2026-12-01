@@ -1,8 +1,8 @@
 // PC keyboard → C64 keyboard matrix. Positional where it matters for the game (both SHIFT keys
 // are the flippers), symbolic for letters and digits (highscore name entry).
 
-import type { C64Key } from '../emu/c64';
-import type { MachineMode } from '../emu/mechanicusMachine';
+import type { C64Key } from './c64Keys';
+import type { GameMode } from '../logic/mechanicusEngine';
 
 /** Special actions that are not plain C64 keys. */
 export type SpecialAction = 'restore';
@@ -58,7 +58,7 @@ const PLAYING: Record<string, readonly C64Key[]> = {
   ArrowDown: ['SPACE'], // nudge
 };
 
-export function mapKeyboardCode(code: string, mode: MachineMode): readonly C64Key[] | null {
+export function mapKeyboardCode(code: string, mode: GameMode): readonly C64Key[] | null {
   if (mode === 'playing' && PLAYING[code]) return PLAYING[code];
   return BASE[code] ?? null;
 }

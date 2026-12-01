@@ -20,7 +20,7 @@ export function createMechanicusGame(parent: string): Phaser.Game {
       roundPixels: false,
       powerPreference: 'low-power',
     },
-    // The emulator runs at the PAL rate (50.125 Hz) from accumulated real time; the display loop
+    // The game runs at the PAL rate (50.125 Hz) from accumulated real time; the display loop
     // follows the monitor so flipper input is sampled with minimal latency.
     fps: {
       target: 60,
