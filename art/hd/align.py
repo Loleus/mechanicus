@@ -55,9 +55,27 @@ def best_shift(a, b):
     return dx, dy, c2[iy, ix]
 
 
+def autocrop(im, name='', limit=48, tol=9.0):
+    """Drops near-uniform edge bands (generator borders) so no stripe survives into the game."""
+    a = np.asarray(im.convert('L'), dtype=np.float32)
+    top = bottom = left = right = 0
+    while top < limit and a[top].std() < tol:
+        top += 1
+    while bottom < limit and a[a.shape[0] - 1 - bottom].std() < tol:
+        bottom += 1
+    while left < limit and a[:, left].std() < tol:
+        left += 1
+    while right < limit and a[:, a.shape[1] - 1 - right].std() < tol:
+        right += 1
+    if top or bottom or left or right:
+        im = im.crop((left, top, im.width - right, im.height - bottom))
+        print(f'  autocrop {name}: -{left},{top},{right},{bottom}')
+    return im
+
+
 def main():
     for name, (align, ignore) in SCREENS.items():
-        paint = Image.open(os.path.join(ROOT, 'art/hd/paint', f'{name}.jpg')).convert('RGB')
+        paint = autocrop(Image.open(os.path.join(ROOT, 'art/hd/paint', f'{name}.jpg')).convert('RGB'), name)
         ref = Image.open(os.path.join(ROOT, 'art/hd/ref', f'{name}.png')).convert('RGB').crop(CROP)
         sx = sy = 1.0
         dx = dy = 0.0
@@ -88,13 +106,14 @@ def main():
             print(f'{name}: scale {sx:.3f} x {sy:.3f}, offset {dx * 320:+.1f}, {dy * 223:+.1f} px')
         else:
             dx, dy = 0.0, 0.0
-        # Place the painting: scaled size (sx, sy) of the view at offset (dx, dy).
-        tw, th = int(round(OUT_W * sx)), int(round(OUT_H * sy))
+        # Place the painting full bleed: scaled size (sx, sy) of the view at offset (dx, dy),
+        # cropped to the output. Anything uncovered is cropped away from the painting itself,
+        # so the picture always reaches every edge (no fills, no seams, no bands).
+        tw, th = max(OUT_W, int(round(OUT_W * sx))), max(OUT_H, int(round(OUT_H * sy)))
         scaled = paint.resize((tw, th), Image.LANCZOS)
-        out = Image.new('RGB', (OUT_W, OUT_H))
-        # Fill uncovered edges by stretching the painting's border (no black seams).
-        out.paste(paint.resize((OUT_W, OUT_H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(12)), (0, 0))
-        out.paste(scaled, (int(round(dx * OUT_W)), int(round(dy * OUT_H))))
+        ox = max(OUT_W - tw, min(0, int(round(dx * OUT_W))))
+        oy = max(OUT_H - th, min(0, int(round(dy * OUT_H))))
+        out = scaled.crop((-ox, -oy, -ox + OUT_W, -oy + OUT_H))
         dst = os.path.join(ROOT, 'src/mechanicus/assets/hd', f'{name}-art.webp')
         out.save(dst, 'WEBP', quality=80, method=6)
         print(f'  -> {os.path.relpath(dst, ROOT)} ({os.path.getsize(dst) // 1024} KB)')

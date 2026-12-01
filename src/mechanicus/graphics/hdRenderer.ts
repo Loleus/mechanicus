@@ -137,6 +137,7 @@ uniform sampler2D u_base;
 uniform sampler2D u_remap;
 uniform float u_artOn;
 uniform vec4 u_artRect;
+uniform float u_spriteMaxY;
 
 float hash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.1030));
@@ -234,12 +235,15 @@ vec2 artW(vec2 ip) {
   if (rm.b < 0.5) return vec2(0.0);
   float by = floor(rm.r * 255.0 + 0.5) + 256.0 * floor(rm.g * 255.0 + 0.5);
   vec4 cur = texture2D(u_map, (ip + 0.5) / NAT);
-  if (cur.b > 0.002) return vec2(0.0); // sprites are always live
+  bool sprite = cur.b > 0.002;
+  // Sprites stay live (ball, flippers, emblems) — except the original logo animation of the
+  // menu, which the painting replaces (its moving parts are painted into the new logo).
+  if (sprite && ip.y >= u_spriteMaxY) return vec2(0.0);
   float v = floor(texture2D(u_base, (vec2(ip.x, by) + 0.5) / NAT).r * 255.0 + 0.5);
   float bIdx = mod(v, 16.0);
   float full = mod(floor(v / 16.0), 2.0);
   float bFloor = floor(v / 32.0);
-  if (abs(idxOf(cur) - bIdx) > 0.5) return vec2(0.0);
+  if (!sprite && abs(idxOf(cur) - bIdx) > 0.5) return vec2(0.0);
   if (full > 0.5) return vec2(1.0, 0.0);
   return vec2(0.0, bFloor);
 }
@@ -711,6 +715,8 @@ export class HdRenderer {
     const ti = row / LUT_ROWS;
     const art = lineKeys ? this.artFor(ti) : null;
     gl.uniform1f(u('u_artOn'), art ? 1 : 0);
+    // The menu's logo sprites (frame lines 0-110) are the old animation: replaced by the painting.
+    gl.uniform1f(u('u_spriteMaxY'), HD_ART[ti].name === 'menu' ? 110 : 0);
     gl.uniform4f(u('u_artRect'), HD_ART_RECT.x, HD_ART_RECT.y, HD_ART_RECT.width, HD_ART_RECT.height);
     gl.uniform1i(u('u_art'), 6);
     gl.uniform1i(u('u_base'), 7);
