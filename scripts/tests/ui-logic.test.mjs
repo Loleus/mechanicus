@@ -70,3 +70,26 @@ test('bridge replays pause/reserved state to a scene that subscribes late', () =
   assert.deepEqual(got.sort(), ['set_paused', 'set_reserved']);
   mechanicusBridge.send({ type: 'set_paused', paused: false });
 });
+
+test('visual style setting defaults to the classic C64 picture and only accepts c64/hd', () => {
+  assert.equal(DEFAULT_SETTINGS.visualStyle, 'c64');
+  assert.equal(sanitizeSettings({ visualStyle: 'hd' }).visualStyle, 'hd');
+  assert.equal(sanitizeSettings({ visualStyle: 'bogus' }).visualStyle, 'c64');
+  assert.equal(sanitizeSettings({}).visualStyle, 'c64');
+});
+
+test('HD themes cover every screen and build a complete material LUT', () => {
+  const { HD_THEMES, buildThemeLut, LUT_W, LUT_H, LUT_ROWS, THEME_INTRO, THEME_MENU, THEME_SCORES, THEME_TABLE1 } =
+    load('src/mechanicus/graphics/hdThemes.ts');
+  assert.equal(HD_THEMES.length, 6);
+  assert.deepEqual([THEME_INTRO, THEME_MENU, THEME_SCORES, THEME_TABLE1], [0, 1, 2, 3]);
+  for (const th of HD_THEMES) assert.equal(th.materials.length, 16, th.name);
+  const lut = buildThemeLut();
+  assert.equal(LUT_W, 16);
+  assert.equal(LUT_H, HD_THEMES.length * LUT_ROWS);
+  assert.equal(lut.length, LUT_W * LUT_H * 4);
+  // The three tables are distinct repaints, not one recoloured theme.
+  const row = (t) => Array.from(lut.slice(t * LUT_ROWS * LUT_W * 4, (t * LUT_ROWS + 1) * LUT_W * 4)).join(',');
+  assert.notEqual(row(THEME_TABLE1), row(THEME_TABLE1 + 1));
+  assert.notEqual(row(THEME_TABLE1 + 1), row(THEME_TABLE1 + 2));
+});

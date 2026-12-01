@@ -138,6 +138,15 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
 
         <div className="space-y-2">
           <Section title="GRAPHIC">
+            <div className="mb-3">
+              <Choice
+                label="Graphics style"
+                value={settings.visualStyle}
+                options={[['c64', 'AUTHENTIC C64'], ['hd', 'MODERN HD']] as const}
+                onChange={(visualStyle) => update({ visualStyle })}
+              />
+            </div>
+            {settings.visualStyle === 'c64' && (
             <div className="mb-2">
               <div className="mb-1"><C64BitmapText text="PALETTE" height={11} palette="white" /></div>
               <Choice
@@ -147,7 +156,9 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                 onChange={(palette) => update({ palette })}
               />
             </div>
+            )}
             <ToggleRow label="FULL PAL BORDER" checked={settings.fullBorder} onChange={(fullBorder) => update({ fullBorder })} />
+            {settings.visualStyle === 'c64' && (<>
             <ToggleRow label="CRT RASTER SHADER" checked={settings.crtEnabled} palette="blue" onChange={(crtEnabled) => update({ crtEnabled })} />
             {settings.crtEnabled && (
               <div className="space-y-2 border-t border-slate-800/80 pt-1.5">
@@ -181,6 +192,12 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                   options={[['color', 'COLOR'], ['bw', 'B/W'], ['mono', 'MONO']] as const}
                   onChange={(mode) => update({ crtColorMode: mode, ...CRT_MODE_DEFAULTS[mode] })}
                 />
+              </div>
+            )}
+            </>)}
+            {settings.visualStyle === 'hd' && (
+              <div className="mt-1 flex justify-center">
+                <C64BitmapText text="REPAINTED REMAKE LOOK" height={10} palette="muted" />
               </div>
             )}
           </Section>

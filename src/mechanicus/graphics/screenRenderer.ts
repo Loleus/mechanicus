@@ -48,8 +48,28 @@ export interface SpriteOffset {
   dx: number;
 }
 
+/** Layer codes of the HD map (green channel). */
+export const LAYER_BORDER = 0;
+export const LAYER_FLOOR = 1;
+export const LAYER_BG_LOW = 2;
+export const LAYER_BG_FG = 3;
+export const LAYER_SPRITE = 4;
+
 export class ScreenRenderer {
   readonly frame = new Uint32Array(SCREEN_W * SCREEN_H);
+  /**
+   * For the modern HD renderer: per pixel R = C64 colour index, G = layer (LAYER_*),
+   * B = sprite number + 1 (0 = no sprite), A = 255 for hires pixels / 128 for multicolour (double
+   * width) pixels. Only filled while `hdMapEnabled` is set.
+   */
+  readonly hdMap = new Uint8Array(SCREEN_W * SCREEN_H * 4);
+  hdMapEnabled = false;
+  private readonly lineIdx = new Uint8Array(SCREEN_W);
+  private readonly lineLay = new Uint8Array(SCREEN_W);
+  private readonly lineSpr = new Uint8Array(SCREEN_W);
+  private readonly lineMc = new Uint8Array(SCREEN_W);
+  private readonly sprMc = new Uint8Array(SCREEN_W);
+  private readonly sprIdx = new Uint8Array(SCREEN_W);
   private palette = paletteRgba('pepto');
   private readonly lineCol = new Uint32Array(SCREEN_W);
   private readonly fg = new Uint8Array(SCREEN_W);
@@ -133,10 +153,16 @@ export class ScreenRenderer {
     };
     const lineCol = this.lineCol;
     const fg = this.fg;
+    const hd = this.hdMapEnabled;
+    const lineIdx = this.lineIdx, lineLay = this.lineLay, lineSpr = this.lineSpr;
+    const borderIdx = v[0x20] & 15;
     lineCol.fill(border);
     fg.fill(0);
+    if (hd) { lineIdx.fill(borderIdx); lineLay.fill(LAYER_BORDER); lineSpr.fill(0); this.lineMc.fill(0); }
     if (!inY) {
       out.fill(border, row, row + W);
+      // Sprites in the open border are still drawn by the sprite pass below for the HD map.
+      if (hd) this.writeHdLine(y, 0, W, 0, W);
       return;
     }
     const xs = d016 & 7;
@@ -157,6 +183,7 @@ export class ScreenRenderer {
         const on = (idleByte >> (mcm ? ib & 6 : ib)) & (mcm ? 3 : 1);
         lineCol[cx] = on || bmm || invalid ? black : b0;
         fg[cx] = mcm ? (on >= 2 ? 1 : 0) : on;
+        if (hd) { lineIdx[cx] = on || bmm || invalid ? 0 : b0i; lineLay[cx] = on ? LAYER_BG_FG : LAYER_FLOOR; this.lineMc[cx] = mcm ? 1 : 0; }
         continue;
       }
       const col = x >> 3;
@@ -166,16 +193,21 @@ export class ScreenRenderer {
       const cr = colorRam[ci] & 15;
       let c: number;
       let isFg: number;
+      let lay = LAYER_FLOOR;
+      let mcPix = 0;
       if (bmm) {
         const byte = vicRead(bmp + ci * 8 + rc);
         if (mcm) {
           const bits = (byte >> (bit & 6)) & 3;
           c = bits === 0 ? b0i : bits === 1 ? sc >> 4 : bits === 2 ? sc & 15 : cr;
           isFg = bits >= 2 ? 1 : 0;
+          lay = bits === 0 ? LAYER_FLOOR : bits === 1 ? LAYER_BG_LOW : LAYER_BG_FG;
+          mcPix = 1;
         } else {
           const on = (byte >> bit) & 1;
           c = on ? sc >> 4 : sc & 15;
           isFg = on;
+          lay = on ? LAYER_BG_FG : c === b0i ? LAYER_FLOOR : LAYER_BG_LOW;
         }
       } else {
         const ch = ecm ? sc & 0x3f : sc;
@@ -184,21 +216,59 @@ export class ScreenRenderer {
           const bits = (byte >> (bit & 6)) & 3;
           c = bits === 0 ? b0i : bits === 1 ? v[0x22] & 15 : bits === 2 ? v[0x23] & 15 : cr & 7;
           isFg = bits >= 2 ? 1 : 0;
+          lay = bits === 0 ? LAYER_FLOOR : bits === 1 ? LAYER_BG_LOW : LAYER_BG_FG;
+          mcPix = 1;
         } else {
           const on = (byte >> bit) & 1;
           const bg = ecm ? v[0x21 + (sc >> 6)] & 15 : b0i;
           c = on ? cr : bg;
           isFg = on;
+          lay = on ? LAYER_BG_FG : c === b0i ? LAYER_FLOOR : LAYER_BG_LOW;
         }
       }
       lineCol[cx] = invalid ? black : pal[c];
       fg[cx] = isFg;
+      if (hd) { lineIdx[cx] = invalid ? 0 : c; lineLay[cx] = invalid ? LAYER_FLOOR : lay; this.lineMc[cx] = mcPix; }
     }
-    for (let cx = 32; cx < 32 + xs; cx++) { lineCol[cx] = b0; fg[cx] = 0; }
+    for (let cx = 32; cx < 32 + xs; cx++) {
+      lineCol[cx] = b0; fg[cx] = 0;
+      if (hd) { lineIdx[cx] = b0i; lineLay[cx] = LAYER_FLOOR; }
+    }
+    this.drawSprites(b, vicRead, fg, offsets);
+    const left = csel ? 32 : 39, right = csel ? 352 : 343;
+    for (let cx = 0; cx < W; cx++) out[row + cx] = (cx < left || cx >= right) ? border : lineCol[cx];
+    if (hd) this.writeHdLine(y, left, right, borderIdx, W);
+  }
+
+  /** Copies the HD layer line into `hdMap` (border columns outside left..right keep sprites only). */
+  private writeHdLine(y: number, left: number, right: number, borderIdx: number, W: number): void {
+    const m = this.hdMap;
+    const lineIdx = this.lineIdx, lineLay = this.lineLay, lineSpr = this.lineSpr;
+    let o = y * W * 4;
+    for (let cx = 0; cx < W; cx++, o += 4) {
+      const spr = lineSpr[cx];
+      if ((cx < left || cx >= right) && !spr) {
+        m[o] = borderIdx; m[o + 1] = LAYER_BORDER; m[o + 2] = 0; this.lineMc[cx] = 0;
+      } else {
+        m[o] = lineIdx[cx]; m[o + 1] = lineLay[cx]; m[o + 2] = spr;
+      }
+      m[o + 3] = this.lineMc[cx] ? 128 : 255;
+    }
+  }
+
+  private drawSprites(
+    b: DisplayBand, vicRead: (addr: number) => number, fg: Uint8Array, offsets?: readonly (SpriteOffset | null)[],
+  ): void {
+    const v = b.vic;
+    const pal = this.palette;
+    const W = SCREEN_W;
+    const lineCol = this.lineCol;
+    const hd = this.hdMapEnabled;
 
     // Sprites: the lowest-numbered sprite wins a pixel; its priority bit decides whether the
     // background foreground (bitmap colours 2/3, text '1' bits) covers it.
     const sprOn = v[0x15];
+    const sprIdx = this.sprIdx;
     if (sprOn) {
       const occ = this.occ;
       const sprCol = this.sprCol;
@@ -229,6 +299,8 @@ export class ScreenRenderer {
             if (cx < 0 || cx >= W || occ[cx] >= 0) continue;
             occ[cx] = s;
             sprCol[cx] = pal[colIdx & 15];
+            sprIdx[cx] = colIdx & 15;
+            this.sprMc[cx] = mc;
             sprPri[cx] = pri;
           }
         }
@@ -236,10 +308,8 @@ export class ScreenRenderer {
       for (let cx = 0; cx < W; cx++) {
         if (occ[cx] < 0 || (sprPri[cx] && fg[cx])) continue;
         lineCol[cx] = sprCol[cx];
+        if (hd) { this.lineIdx[cx] = sprIdx[cx]; this.lineLay[cx] = LAYER_SPRITE; this.lineSpr[cx] = occ[cx] + 1; this.lineMc[cx] = this.sprMc[cx]; }
       }
     }
-
-    const left = csel ? 32 : 39, right = csel ? 352 : 343;
-    for (let cx = 0; cx < W; cx++) out[row + cx] = (cx < left || cx >= right) ? border : lineCol[cx];
   }
 }
