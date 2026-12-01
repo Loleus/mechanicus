@@ -93,10 +93,16 @@ export class MechanicusScene extends Phaser.Scene {
       window.removeEventListener('blur', onBlur);
     });
 
-    // Tap / click on the intro skips it, exactly like SPACE.
+    // Tap / click anywhere closes the intro and the highscore list, exactly like SPACE (not while a
+    // name is being typed: there only RETURN finishes).
     this.input.on('pointerdown', () => {
       if (this.settings.soundEnabled) sidAudio.unlockFromUserGesture();
-      if (!this.uiPaused && this.engine.mode === 'intro') this.engine.restoreKey();
+      if (this.uiPaused) return;
+      const mode = this.engine.mode;
+      if (mode === 'intro' || (mode === 'highscores' && !this.engine.nameEntry)) {
+        this.engine.restoreKey();
+        this.emitState(true);
+      }
     });
 
     // Pause the game and audio while the tab is hidden.

@@ -127,8 +127,8 @@ scripts/                           # Build PWA/portali, ikony, testy (node --tes
 - **Ekran tytułowy** to oryginalne menu: logo, przewijane strony tekstu (powitanie, autorzy, podziękowania)
   i sprite'y opcji (muzyka, FX, gracze, stół). Doszła czwarta strona **THE KEYS** z nowym przypisaniem
   klawiszy (flippery, wystrzał, szturchnięcie, pauza F9, opcje F10, Esc, I, H, Spacja).
-- **H** w menu (albo przycisk SCORES) otwiera oryginalną listę **BEST TEN SCORES** z gwiezdnym tłem;
-  Spacja albo Esc wraca do menu.
+- **H** w menu (albo przycisk SCORES) otwiera oryginalną listę **BEST TEN SCORES** z gwiezdnym tłem; kliknięcie gdziekolwiek,
+  Spacja albo Esc wraca do menu (także z ekranu GAME OVER).
 - Obok ekranu tytułowego jest karta w stylu WOZZLE: oryginalne logo z intro, „PORTED BY LUKAMI (c)2026”,
   pasek **MUSIC | SOUND | FX** i przyciski **INTRO / SCORES / START**. Gdy obok obrazu C64 nie ma miejsca,
   karta zmienia się w wąski pasek nad dolną ramką.

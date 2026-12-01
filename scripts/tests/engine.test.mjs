@@ -188,6 +188,17 @@ test('H in the title menu shows the original best ten; SPACE returns', () => {
   assert.equal(e.mode, 'menu');
 });
 
+test('a click / Esc right after opening the highscores closes them as soon as the original allows', () => {
+  const e = newEngine();
+  steps(e, 10);
+  tapKey(e, 'H');
+  for (let i = 0; i < 100 && e.mode !== 'highscores'; i++) e.step();
+  assert.equal(e.mode, 'highscores');
+  e.restoreKey(); // still printing the list
+  steps(e, 300);
+  assert.equal(e.mode, 'menu');
+});
+
 test('SPACE in the title menu starts the selected table after the original countdown', () => {
   const e = newEngine();
   e.setTable(3);

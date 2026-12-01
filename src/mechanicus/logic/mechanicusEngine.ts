@@ -81,7 +81,8 @@ const PAGE_REQUEST = 0x62;
 const PAGE_INDEX = 0x63;
 const PAGE_SCREEN = 0xcd18;
 /** Highscore main-flow wait loops where SPACE is polled (Esc may leave the screen there). */
-const HS_SPACE_WAITS = new Set([0xfb91, 0xfb97]);
+/** Frame wait right before the SPACE test at $fb9b ($fb91 still waits for the list to settle). */
+const HS_SPACE_CHECK = 0xfb97;
 /** Name entry: frame wait inside the key loop at $fc1d. */
 const HS_NAME_WAIT = 0xfc19;
 
@@ -204,6 +205,8 @@ export class MechanicusEngine {
   private flowRoot = -1;
   private flowPc = -1;
   private restorePending = false;
+  /** Close request for the highscore list (click / Esc) waiting for the original SPACE check. */
+  private closePending = false;
   private keysPage: Uint8Array | null = null;
   private readonly prevKeys = new Set<C64Key>();
   private readonly taps = new Map<C64Key, number>();
@@ -289,7 +292,7 @@ export class MechanicusEngine {
   restoreKey(): void {
     if (this.mode === 'playing') this.restorePending = true;
     else if (this.mode === 'intro') this.intro?.leave();
-    else if (this.mode === 'highscores' && HS_SPACE_WAITS.has(this.flowPc)) this.tap('SPACE', 2);
+    else if (this.mode === 'highscores' && !this.nameEntry) this.closePending = true;
   }
 
   /** Shows the original intro again (from the title menu). */
@@ -500,6 +503,7 @@ export class MechanicusEngine {
   private startHighscores(): void {
     const mem = this.mem;
     this.mode = 'highscores';
+    this.closePending = false;
     this.flowRoot = HS_FLOW;
     this.flowPc = -1;
     mem.stack.length = 0;
@@ -534,6 +538,10 @@ export class MechanicusEngine {
     }
     bands.push(io.snapshot(250, mem.m));
     this.bands = bands;
+    if (this.closePending && this.flowPc === HS_SPACE_CHECK) {
+      this.closePending = false;
+      this.tap('SPACE', 2);
+    }
     this.continueFlow();
   }
 
