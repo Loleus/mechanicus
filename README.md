@@ -123,15 +123,17 @@ scripts/                           # Build PWA/portali, ikony, testy (node --tes
 ## 2a. Intro, ekran tytułowy i highscores
 
 - Gra startuje oryginalnym **intro** (dłoń z kulką i logo MECHANICUS). Spacja, Enter, Esc albo kliknięcie
-  je pomija. W menu klawisz **I** (albo przycisk INTRO) pokazuje intro ponownie.
+  je pomija. W menu klawisz **I** pokazuje intro ponownie.
 - **Ekran tytułowy** to oryginalne menu: logo, przewijane strony tekstu (powitanie, autorzy, podziękowania)
   i sprite'y opcji (muzyka, FX, gracze, stół). Doszła czwarta strona **THE KEYS** z nowym przypisaniem
   klawiszy (flippery, wystrzał, szturchnięcie, pauza F9, opcje F10, Esc, I, H, Spacja).
-- **H** w menu (albo przycisk SCORES) otwiera oryginalną listę **BEST TEN SCORES** z gwiezdnym tłem; kliknięcie gdziekolwiek,
+- **H** w menu otwiera oryginalną listę **BEST TEN SCORES** z gwiezdnym tłem; kliknięcie gdziekolwiek,
   Spacja albo Esc wraca do menu (także z ekranu GAME OVER).
 - Obok ekranu tytułowego jest karta w stylu WOZZLE: oryginalne logo z intro, „PORTED BY LUKAMI (c)2026”,
-  pasek **MUSIC | SOUND | FX** i przyciski **INTRO / SCORES / START**. Gdy obok obrazu C64 nie ma miejsca,
-  karta zmienia się w wąski pasek nad dolną ramką.
+  pasek **MUSIC | SOUND | FX** we własnej ramce (główny przełącznik SOUND jest szerszy, z podwójną ramką,
+  czerwony gdy wyłączony i zielony gdy włączony) oraz przycisk **START**. Gdy obok obrazu C64 nie ma miejsca,
+  karta zmienia się w pasek w pustym dole ekranu tytułowego.
+- Napisy interfejsu (oryginalna czcionka menu Mechanicus) mają te same wielkości co w WOZZLE.
 
 ## 3. Trainery
 

@@ -8,6 +8,9 @@ import { TitleCard, type TitleCardDock } from './mechanicus/components/TitleCard
 import { TouchControls } from './mechanicus/components/TouchControls';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } from './mechanicus/phaser/screenLayout';
 
+/** First empty frame row under the original title menu text. */
+const MENU_BOTTOM_ROW = 232;
+
 interface FullscreenDocument extends Document {
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => Promise<void> | void;
@@ -188,8 +191,9 @@ export function App() {
     }
   }, []);
 
-  // Title card (logo, credit, sound bar, INTRO / SCORES / START) next to the original title menu.
+  // Title card (logo, credit, sound bar, START) next to the original title menu.
   let titleDock: TitleCardDock = 'strip';
+  let titleLarge = false;
   let titleStyle: CSSProperties = { bottom: touchH };
   if (snapshot) {
     const src = snapshot.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
@@ -201,6 +205,11 @@ export function App() {
     } else if (below >= 210) {
       titleDock = 'below';
       titleStyle = { left: 0, right: 0, top: lay.y + lay.height, bottom: touchH };
+    } else {
+      // The big bar needs ~1080 px of width and must stay in the empty space under the last menu
+      // line (frame row 232), so the original title page is never covered.
+      const freeBelowMenu = below + (src.cropY + src.height - MENU_BOTTOM_ROW) * lay.scale;
+      titleLarge = viewW >= 1100 && freeBelowMenu >= 88;
     }
   }
   const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;
@@ -290,7 +299,7 @@ export function App() {
         </div>
       )}
 
-      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} large={viewW >= 1320} />}
+      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} large={titleLarge} />}
 
       {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} />}
 

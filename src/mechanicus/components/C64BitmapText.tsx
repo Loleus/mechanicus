@@ -38,21 +38,33 @@ export function toScreenCode(ch: string): number {
   return 32;
 }
 
+/**
+ * Sizes follow WOZZLE's C64BitmapText: `height` gets the same +30% boost (min. 10 CSS px), so a
+ * label of a given height looks as big as in WOZZLE. The glyph is drawn straight at device
+ * resolution with every font pixel snapped to whole device pixels, so it stays sharp even when
+ * one font pixel is not a whole number of screen pixels (e.g. 1.5x).
+ */
+export function c64TextHeight(height: number): number {
+  return Math.max(10, Math.round(height * 1.3));
+}
+
 function drawText(canvas: HTMLCanvasElement, text: string, height: number, palette: C64FontPalette): void {
   const glyphs = font();
   const dpr = typeof window !== 'undefined' ? Math.min(3, window.devicePixelRatio || 1) : 1;
-  // Integer device pixels per font pixel keep the glyphs crisp.
-  const px = Math.max(1, Math.round((height / 8) * dpr));
+  // 8 glyph rows + 1 shadow row fill the target height.
+  const scale = (c64TextHeight(height) * dpr) / 9;
+  const at = (v: number) => Math.round(v * scale);
+  const shadowOff = Math.max(1, at(1));
   const chars = [...text];
-  canvas.width = Math.max(1, (chars.length * 8 + 1) * px);
-  canvas.height = 9 * px;
-  canvas.style.height = `${(9 * px) / dpr}px`;
+  canvas.width = Math.max(1, at(chars.length * 8) + shadowOff);
+  canvas.height = at(8) + shadowOff;
   canvas.style.width = `${canvas.width / dpr}px`;
+  canvas.style.height = 'auto';
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const [shadow, main] = PALETTES[palette];
-  for (const [color, off] of [[shadow, px], [main, 0]] as const) {
+  for (const [color, off] of [[shadow, shadowOff], [main, 0]] as const) {
     ctx.fillStyle = color;
     chars.forEach((ch, i) => {
       const base = toScreenCode(ch) * 8;
@@ -60,8 +72,12 @@ function drawText(canvas: HTMLCanvasElement, text: string, height: number, palet
         // The menu charset is stored in reverse video: ink is where the bit is CLEAR.
         const bits = ~glyphs[base + row] & 0xff;
         if (!bits) continue;
+        const y0 = at(row);
+        const y1 = at(row + 1);
         for (let col = 0; col < 8; col++) {
-          if (bits & (0x80 >> col)) ctx.fillRect((i * 8 + col) * px + off, row * px + off, px, px);
+          if (!(bits & (0x80 >> col))) continue;
+          const x0 = at(i * 8 + col);
+          ctx.fillRect(x0 + off, y0 + off, at(i * 8 + col + 1) - x0, y1 - y0);
         }
       }
     });
@@ -87,7 +103,8 @@ export function C64BitmapText({
     <canvas
       ref={ref}
       className={`block shrink-0 ${className}`}
-      style={{ imageRendering: 'pixelated' }}
+      // Long labels shrink to fit narrow buttons (as WOZZLE's maxWidth: 100%).
+      style={{ imageRendering: 'pixelated', maxWidth: '100%' }}
       role="img"
       aria-label={text}
     />
