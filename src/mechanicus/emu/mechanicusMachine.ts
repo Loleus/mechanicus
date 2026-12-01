@@ -36,9 +36,12 @@ const LOADER_RESUME = 0x08ef;
 const LEVEL_LOAD_ADDR = 0x1c00;
 const LEVEL_SELECT = 0xb30f;
 const PLAYERS_SELECT = 0xb30e;
-const TITLE_MUSIC_FLAG = 0xb30c;
-const GAME_MUSIC_FLAG = 0xb30d;
+/** Menu flags (bit 0 = value, bit 7 = "key still held" latch of the original menu code). */
+const MUSIC_FLAG = 0xb30c;
+const FX_FLAG = 0xb30d;
+/** Volume / enable byte of the music & sound player at $1500. */
 const MUSIC_ENABLE = 0x1511;
+const MUSIC_VOLUME = 0x0f;
 /** Highscore table (names + BCD scores) — the original saved it to disk at T18/S17. */
 export const HISCORE_START = 0xfdd4;
 export const HISCORE_END = 0xfee3;
@@ -155,16 +158,44 @@ export class MechanicusMachine {
   }
 
   get selectedLevel(): number { return (this.c64.ram[LEVEL_SELECT] & 0x7f) % 3; }
-  get players(): number { return (this.c64.ram[PLAYERS_SELECT] & 0x7f) + 1; }
-  get titleMusic(): boolean { return (this.c64.ram[TITLE_MUSIC_FLAG] & 1) !== 0; }
-  get gameMusic(): boolean { return (this.c64.ram[GAME_MUSIC_FLAG] & 1) !== 0; }
+  get players(): number { return (this.c64.ram[PLAYERS_SELECT] & 0x03) + 1; }
+  /** Original menu F1 (note icon): music in the title, menu and highscore screens. */
+  get music(): boolean { return (this.c64.ram[MUSIC_FLAG] & 1) !== 0; }
+  /** Original menu F3 ("FX" icon): all sound while a table is played. */
+  get fx(): boolean { return (this.c64.ram[FX_FLAG] & 1) !== 0; }
 
-  /** Same flags the menu toggles with F1 (title music) and F3 (in-game music). */
+  /** Same effect as toggling F1 in the original menu. */
   setMusic(on: boolean): void {
     const ram = this.c64.ram;
-    ram[TITLE_MUSIC_FLAG] = (ram[TITLE_MUSIC_FLAG] & 0x80) | (on ? 1 : 0);
-    ram[GAME_MUSIC_FLAG] = (ram[GAME_MUSIC_FLAG] & 0x80) | (on ? 1 : 0);
-    if (!on) ram[MUSIC_ENABLE] = 0;
+    ram[MUSIC_FLAG] = on ? 1 : 0;
+    const mode = this.mode;
+    if (mode === 'menu' || mode === 'highscores') {
+      // Off: the menu IRQ fades the player volume out by itself. On: the tune keeps running
+      // silently, so restoring the volume resumes it (the menu re-inits it the same way).
+      if (on && ram[MUSIC_ENABLE] === 0) ram[MUSIC_ENABLE] = MUSIC_VOLUME;
+      if (!on && mode === 'highscores') ram[MUSIC_ENABLE] = 0;
+    }
+  }
+
+  /** Same effect as toggling F3 in the original menu; applied immediately during play. */
+  setFx(on: boolean): void {
+    const ram = this.c64.ram;
+    ram[FX_FLAG] = on ? 1 : 0;
+    if (this.mode === 'playing') ram[MUSIC_ENABLE] = on ? MUSIC_VOLUME : 0;
+  }
+
+  /** Number of players 1-4 (original menu F5). Only while the menu is shown. */
+  setPlayers(count: number): boolean {
+    if (this.mode !== 'menu') return false;
+    this.c64.ram[PLAYERS_SELECT] = Math.max(0, Math.min(3, Math.round(count) - 1));
+    return true;
+  }
+
+  /** Table 1-3 (original menu F7). Only while the menu is shown. */
+  setTable(table: number): boolean {
+    if (this.mode !== 'menu') return false;
+    this.c64.ram[LEVEL_SELECT] = Math.max(0, Math.min(2, Math.round(table) - 1));
+    return true;
   }
 
   setPalette(name: PaletteName): void { this.c64.setPalette(name); }

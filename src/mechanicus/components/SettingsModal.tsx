@@ -82,11 +82,28 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function SwitchButton({ label, on, title, onClick }: { label: string; on: boolean; title: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={`flex flex-1 min-w-0 items-center justify-center rounded-md border px-1 py-2 transition ${
+        on ? 'border-[#75cec8] bg-[#163644] hover:bg-[#1d4658]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
+      }`}
+      aria-label={`${label} ${on ? 'On' : 'Off'}`}
+      aria-pressed={on}
+    >
+      <C64BitmapText text={`${label} ${on ? 'ON' : 'OFF'}`} height={9} palette={on ? 'cyan' : 'muted'} />
+    </button>
+  );
+}
+
 export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
   const settings = snapshot.settings;
   const [confirmScores, setConfirmScores] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const musicOn = snapshot.titleMusic || snapshot.gameMusic;
+  const inMenu = snapshot.mode === 'menu';
 
   useEffect(() => {
     if (!confirmScores && !confirmReset) return;
@@ -175,7 +192,7 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                   if (next) sidAudio.unlockFromUserGesture();
                   update({ soundEnabled: next });
                 }}
-                className={`flex flex-[1.35] min-w-0 items-center justify-center rounded-md border px-1 py-2 transition ${
+                className={`flex flex-[1.2] min-w-0 items-center justify-center rounded-md border px-1 py-2 transition ${
                   settings.soundEnabled ? 'border-[#89e581] bg-[#143020] hover:bg-[#193d28]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
                 }`}
                 aria-label={`Sound ${settings.soundEnabled ? 'On' : 'Off'}`}
@@ -183,18 +200,18 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
               >
                 <C64BitmapText text={`SOUND ${settings.soundEnabled ? 'ON' : 'OFF'}`} height={9} palette={settings.soundEnabled ? 'green' : 'muted'} />
               </button>
-              <button
-                type="button"
-                onClick={() => mechanicusBridge.send({ type: 'set_music', on: !musicOn })}
-                className={`flex flex-1 min-w-0 items-center justify-center rounded-md border px-1 py-2 transition ${
-                  musicOn ? 'border-[#75cec8] bg-[#163644] hover:bg-[#1d4658]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
-                }`}
-                aria-label={`Music ${musicOn ? 'On' : 'Off'}`}
-                aria-pressed={musicOn}
-                title="The original music switches (menu F1 / F3)"
-              >
-                <C64BitmapText text={`MUSIC ${musicOn ? 'ON' : 'OFF'}`} height={9} palette={musicOn ? 'cyan' : 'muted'} />
-              </button>
+              <SwitchButton
+                label="MUSIC"
+                on={snapshot.music}
+                title="Original menu F1: music in the title, menu and highscores"
+                onClick={() => mechanicusBridge.send({ type: 'set_music', on: !snapshot.music })}
+              />
+              <SwitchButton
+                label="FX"
+                on={snapshot.fx}
+                title="Original menu F3: sound effects while playing a table"
+                onClick={() => mechanicusBridge.send({ type: 'set_fx', on: !snapshot.fx })}
+              />
             </div>
             <div className="mt-3">
               <Choice
@@ -204,6 +221,34 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
                 onChange={(sidProfile) => update({ sidProfile })}
               />
             </div>
+          </Section>
+
+          <Section title="ORIGINAL MENU">
+            <div className={inMenu ? '' : 'pointer-events-none opacity-45'} aria-disabled={!inMenu}>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <C64BitmapText text="PLAYERS (F5)" height={9} palette="white" />
+              </div>
+              <Choice
+                label="Players"
+                value={String(snapshot.players) as '1' | '2' | '3' | '4'}
+                options={[['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']] as const}
+                onChange={(v) => mechanicusBridge.send({ type: 'set_players', count: Number(v) })}
+              />
+              <div className="mt-2 mb-1 flex items-center justify-between gap-2">
+                <C64BitmapText text="TABLE (F7)" height={9} palette="white" />
+              </div>
+              <Choice
+                label="Table"
+                value={String(snapshot.table) as '1' | '2' | '3'}
+                options={[['1', 'TABLE 1'], ['2', 'TABLE 2'], ['3', 'TABLE 3']] as const}
+                onChange={(v) => mechanicusBridge.send({ type: 'set_table', table: Number(v) })}
+              />
+            </div>
+            {!inMenu && (
+              <div className="mt-2 flex justify-center">
+                <C64BitmapText text="CHANGEABLE IN THE MENU" height={8} palette="muted" />
+              </div>
+            )}
           </Section>
 
           <Section title="CONTROLS">

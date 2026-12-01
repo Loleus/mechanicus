@@ -80,7 +80,7 @@ scripts/                           # Build PWA/portali, ikony, testy (node --tes
 
 ## 2. Stoły, intro i highscores
 
-- Wszystkie **3 oryginalne stoły** (LEVEL 1–3) wybiera się w menu klawiszem F7, jak w oryginale.
+- Wszystkie **3 oryginalne stoły** (LEVEL 1–3) wybiera się w menu klawiszem F7, jak w oryginale (albo w opcjach).
 - **Oryginalne intro** z dłonią, logo Hitech Studio i muzyką. SPACE albo dotknięcie ekranu przechodzi do menu.
 - Tabela **HIGHSCORES** (`$fdd4–$fee3`) jest zapisywana w `localStorage` (`mechanicus_highscores_v1`),
   zamiast na dyskietce. W opcjach można przywrócić tabelę fabryczną.
@@ -103,8 +103,11 @@ Działanie każdego trainera sprawdzają testy, które uruchamiają prawdziwy ko
 Gra sama gra swoją muzykę i efekty. Emulator zbiera zapisy rejestrów `$d400–$d418` z każdej klatki
 i przekazuje je do silnika **WebSid (WASM)**. Ten generuje dźwięk 6581/8580 w Web Audio z buforem
 kilku klatek. Do wyboru są profile **MOS 6581 R2** (domyślny), **6581 R4** i **8580**. Przełącznik MUSIC
-ustawia oryginalne flagi muzyki z menu (F1/F3). Dźwięk startuje wyłączony i włącza się go w opcjach
-(SOUND), bo przeglądarki wymagają gestu użytkownika.
+Przełączniki **MUSIC** i **FX** w opcjach to te same flagi, co w oryginalnym menu (ikony nuty i „FX”):
+MUSIC (F1) to muzyka w intro, menu i highscores, a FX (F3) to cały dźwięk podczas gry na stole
+(wyłączenie ustawia głośność odtwarzacza `$1511` na 0). Działają w obie strony: zmiana w opcjach
+od razu zmienia ikonę w menu C64, a zmiana klawiszem w menu jest widoczna w opcjach. Dźwięk przeglądarki
+(SOUND) startuje wyłączony, bo przeglądarki wymagają gestu użytkownika.
 
 ## 5. Grafika i interfejs
 
@@ -112,6 +115,12 @@ ustawia oryginalne flagi muzyki z menu (F1/F3). Dźwięk startuje wyłączony i 
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
 - Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`). Ikony PWA zawierają oryginalne logo
   z menu, przechwycone z emulatora (`npm run data:logo`).
+- Sekcja **ORIGINAL MENU** w opcjach ustawia liczbę graczy (1–4, F5) i stół (1–3, F7) bezpośrednio
+  w zmiennych oryginalnego menu. Ikony w menu C64 zmieniają się tak samo jak po naciśnięciu klawisza.
+  Gra wieloosobowa działa jak w oryginale: gracze grają na zmianę, każdy ma własne kulki i wpis do highscores.
+- Ekran C64 rysowany jest linia po linii ze stanem rejestrów z końca widocznej części linii. Dzięki temu
+  przełączenia trybu w przerwaniach rastra, zgrane w oryginale co do cyklu z ramką, nie dają artefaktów
+  (np. linii śmieci pod napisem COPYRIGHT w menu).
 - **Przyciski dotykowe** (auto/on/off) zmieniają się zależnie od ekranu: na stole LEWY/PRAWY flipper,
   LAUNCH, NUDGE i F3/F5/F7; w menu F1/F3/F5/F7, H i START; w highscores klawiatura do wpisania imienia;
   w intro SKIP. Ekran gry automatycznie robi im miejsce.
@@ -125,7 +134,7 @@ ustawia oryginalne flagi muzyki z menu (F1/F3). Dźwięk startuje wyłączony i 
 | Wystrzelenie kulki | F1 / F3 / F5 / F7, ↑ | F1/F3/F5/F7 |
 | Szturchnięcie stołu | Spacja, ↓ | SPACE |
 | Powrót do menu | Esc / Page Up (przycisk MENU) | RESTORE |
-| Menu | F1 muzyka tytułowa, F3 muzyka/efekty, F5 gracze, F7 stół, H highscores, Spacja start | |
+| Menu | F1 muzyka (MUSIC), F3 dźwięk na stole (FX), F5 gracze 1–4, F7 stół 1–3, H highscores, Spacja start | |
 | Pauza / Opcje | F9 / F10 (albo przyciski w nagłówku) | |
 
 ## 7. Uruchamianie, budowanie i wdrażanie

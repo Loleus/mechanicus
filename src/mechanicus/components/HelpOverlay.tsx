@@ -10,8 +10,8 @@ const ROWS: ReadonlyArray<readonly [string, string]> = [
 
 const MENU: ReadonlyArray<readonly [string, string]> = [
   ['SPACE', 'START GAME / SKIP INTRO'],
-  ['F1', 'TITLE MUSIC ON/OFF'],
-  ['F3', 'GAME MUSIC OR FX'],
+  ['F1', 'MUSIC ON/OFF'],
+  ['F3', 'FX (TABLE SOUND) ON/OFF'],
   ['F5', 'NUMBER OF PLAYERS'],
   ['F7', 'SELECT TABLE 1-3'],
   ['H', 'HIGHSCORES'],

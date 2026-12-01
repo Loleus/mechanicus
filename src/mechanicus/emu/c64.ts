@@ -18,6 +18,9 @@ export const SCREEN_H = 272;
 const FIRST_LINE = 19;
 const LINES_PER_FRAME = 312;
 const CYCLES_PER_LINE = 63;
+/** CPU cycle within a line at which its visible pixels are latched (see stepLine). */
+const RENDER_CYCLE = 52;
+const BADLINE_RENDER_CYCLE = 12;
 /** PAL C64 frame rate: 985248 Hz / (312 * 63). */
 export const PAL_FPS = 985248 / (LINES_PER_FRAME * CYCLES_PER_LINE);
 
@@ -282,10 +285,18 @@ export class C64 {
     const cmpLine = vic[0x12] | ((vic[0x11] & 0x80) << 1);
     if (this.raster === cmpLine) this.vicIrq |= 1;
     let budget = CYCLES_PER_LINE;
-    if ((vic[0x11] & 0x10) && this.raster >= 0x30 && this.raster <= 0xf7 && (this.raster & 7) === (vic[0x11] & 7)) budget = 23;
+    const badLine = (vic[0x11] & 0x10) && this.raster >= 0x30 && this.raster <= 0xf7 && (this.raster & 7) === (vic[0x11] & 7);
+    if (badLine) budget = 23;
     const target = cpu.cycles + budget;
+    // The visible part of a line is drawn from the register state at the end of the display
+    // window (~cycle 52; on a bad line the CPU only gets ~12 cycles before the VIC stalls it).
+    // Writes after that point belong to the next line — e.g. the menu switches charset/multicolor
+    // at the end of line 202, timed with NOPs to land in the right border.
+    const renderAt = cpu.cycles + (badLine ? BADLINE_RENDER_CYCLE : RENDER_CYCLE);
+    let rendered = false;
     const traps = this.traps;
     while (cpu.cycles < target) {
+      if (!rendered && cpu.cycles >= renderAt) { this.renderLine(this.raster); rendered = true; }
       if (((this.vicIrq & vic[0x1a] & 0x0f) || this.cia1.irqLine) && !cpu.i) cpu.irq();
       const nmiLine = this.cia2.irqLine || this.nmiPending;
       if (nmiLine && !this.nmiLatch) { this.nmiLatch = true; this.nmiPending = false; cpu.nmi(); }
@@ -300,7 +311,7 @@ export class C64 {
       this.cia1.tick(d);
       this.cia2.tick(d);
     }
-    this.renderLine(this.raster);
+    if (!rendered) this.renderLine(this.raster);
     this.raster++;
     if (this.raster >= LINES_PER_FRAME) {
       this.raster = 0;

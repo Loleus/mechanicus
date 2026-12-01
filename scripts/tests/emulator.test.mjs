@@ -115,3 +115,64 @@ test('INFINITE BALLS: lost balls are not deducted (table 1, real gameplay)', () 
   assert.equal(min, 3);
   assert.equal(on.mode, 'playing');
 });
+
+test('menu: the line under the copyright text is clean (charset switch lands in the border)', () => {
+  const m = machine();
+  run(m, 150); m.tap('SPACE', 6); run(m, 150);
+  assert.equal(m.mode, 'menu');
+  // Raster line 202 = last pixel row of the copyright line; the IRQ switches to the multicolor
+  // logo charset at the very end of that line. Before the fix it showed a row of garbage.
+  const y = 183;
+  let lit = 0;
+  for (let x = 0; x < SCREEN_W; x++) if ((m.c64.frame[y * SCREEN_W + x] & 0xffffff) !== (m.c64.frame[0] & 0xffffff)) lit++;
+  assert.ok(lit < 16, `garbage pixels on line 202: ${lit}`);
+});
+
+test('menu switches from the UI behave like F1/F3/F5/F7 of the original menu', () => {
+  const m = machine();
+  run(m, 150); m.tap('SPACE', 6); run(m, 100);
+  assert.deepEqual([m.music, m.fx, m.players, m.selectedLevel], [true, true, 1, 0]);
+  // keys of the original menu
+  m.tap('F1', 6); run(m, 40); assert.equal(m.music, false); // menu re-enables music only after the fade-out
+  m.tap('F1', 6); run(m, 20); assert.equal(m.music, true);
+  m.tap('F3', 6); run(m, 20); assert.equal(m.fx, false);
+  m.setFx(true); run(m, 5); assert.equal(m.fx, true);
+  // UI setters drive the very same flags; the menu IRQ draws the matching icons (sprite pointers)
+  assert.ok(m.setPlayers(3));
+  assert.ok(m.setTable(2));
+  m.setMusic(false);
+  run(m, 5);
+  assert.deepEqual([...m.c64.ram.subarray(0xcff8, 0xcffc)], [0x67, 0x6a, 0x6d, 0x71]);
+  assert.equal(m.players, 3);
+  assert.equal(m.selectedLevel, 1);
+  m.tap('F5', 6); run(m, 20); assert.equal(m.players, 4); // keys keep working afterwards
+});
+
+test('FX off silences the table, FX on restores it immediately during play', () => {
+  const m = machine();
+  run(m, 150); m.tap('SPACE', 6); run(m, 100);
+  m.setFx(false);
+  run(m, 5);
+  m.tap('SPACE', 6);
+  run(m, 300);
+  assert.equal(m.mode, 'playing');
+  const volumes = () => { const v = new Set(); for (let i = 0; i < 50; i++) { const w = m.runFrame(); for (let j = 0; j < w.length; j += 2) if (w[j] === 0x18) v.add(w[j + 1] & 15); } return [...v]; };
+  assert.deepEqual(volumes(), [0]);
+  m.setFx(true);
+  assert.deepEqual(volumes(), [15]);
+  assert.equal(m.setPlayers(2), false, 'players can only change in the menu');
+});
+
+test('two players take turns on the table', () => {
+  const m = machine();
+  run(m, 150); m.tap('SPACE', 6); run(m, 100);
+  m.setPlayers(2);
+  m.tap('SPACE', 6); run(m, 300);
+  const seen = new Set();
+  for (let f = 0; f < 2500 && seen.size < 2; f += 50) {
+    if (m.c64.ram[0x51] === 0xbf && m.c64.ram[0x52] === 0xa4) m.tap('F1', 6);
+    run(m, 50);
+    if (m.mode === 'playing') seen.add(m.c64.ram[0x1f86]);
+  }
+  assert.deepEqual([...seen].sort(), [0, 1]);
+});

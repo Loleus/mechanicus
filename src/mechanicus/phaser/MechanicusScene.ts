@@ -55,6 +55,7 @@ export class MechanicusScene extends Phaser.Scene {
   create(): void {
     this.machine = new MechanicusMachine(this.settings.palette);
     this.machine.trainer = { ...this.settings.trainer };
+    if (import.meta.env.DEV) (window as unknown as { __mechanicus?: MechanicusMachine }).__mechanicus = this.machine;
 
     this.texture = this.textures.createCanvas(TEXTURE_KEY, SCREEN_W, SCREEN_H)!;
     this.imageData = this.texture.context.createImageData(SCREEN_W, SCREEN_H);
@@ -290,6 +291,18 @@ export class MechanicusScene extends Phaser.Scene {
         this.machine.setMusic(cmd.on);
         this.emitState(true);
         break;
+      case 'set_fx':
+        this.machine.setFx(cmd.on);
+        this.emitState(true);
+        break;
+      case 'set_players':
+        this.machine.setPlayers(cmd.count);
+        this.emitState(true);
+        break;
+      case 'set_table':
+        this.machine.setTable(cmd.table);
+        this.emitState(true);
+        break;
       case 'reset_highscores':
         this.machine.resetHighscores();
         break;
@@ -326,7 +339,7 @@ export class MechanicusScene extends Phaser.Scene {
   private emitState(force: boolean): void {
     const m = this.machine;
     const mode: MachineMode = m.mode;
-    const key = `${mode}|${this.uiPaused}|${m.selectedLevel}|${m.players}|${m.titleMusic}|${m.gameMusic}`;
+    const key = `${mode}|${this.uiPaused}|${m.selectedLevel}|${m.players}|${m.music}|${m.fx}`;
     if (!force && key === this.lastSnapshotKey) return;
     this.lastSnapshotKey = key;
     mechanicusBridge.emitState({
@@ -334,8 +347,8 @@ export class MechanicusScene extends Phaser.Scene {
       paused: this.uiPaused,
       table: m.selectedLevel + 1,
       players: m.players,
-      titleMusic: m.titleMusic,
-      gameMusic: m.gameMusic,
+      music: m.music,
+      fx: m.fx,
       settings: this.settings,
     });
   }

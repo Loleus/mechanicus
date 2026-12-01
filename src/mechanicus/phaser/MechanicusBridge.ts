@@ -11,9 +11,9 @@ export interface MechanicusSnapshot {
   /** Table selected in the menu (1..3) — also the table being played. */
   table: number;
   players: number;
-  /** Original music switches (menu F1 = title music, F3 = in-game music). */
-  titleMusic: boolean;
-  gameMusic: boolean;
+  /** Original menu switches: F1 = MUSIC (title/menu/highscores), F3 = FX (all sound during play). */
+  music: boolean;
+  fx: boolean;
   settings: MechanicusSettings;
 }
 
@@ -25,6 +25,10 @@ export type MechanicusCommand =
   | { type: 'set_paused'; paused: boolean }
   | { type: 'reset_machine' }
   | { type: 'set_music'; on: boolean }
+  | { type: 'set_fx'; on: boolean }
+  /** Original menu F5 / F7 — only accepted while the menu is shown. */
+  | { type: 'set_players'; count: number }
+  | { type: 'set_table'; table: number }
   | { type: 'reset_highscores' }
   | { type: 'set_reserved'; top: number; bottom: number }
   | { type: 'update_settings'; patch: Partial<MechanicusSettings> };

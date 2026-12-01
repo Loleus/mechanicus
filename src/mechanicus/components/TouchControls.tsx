@@ -77,8 +77,8 @@ function PlayingControls() {
 function MenuControls({ snapshot }: { snapshot: MechanicusSnapshot }) {
   return (
     <div className="grid w-full max-w-xl grid-cols-3 gap-1.5">
-      <HoldButton keys={one('F1')} label="F1" sub={`TITLE MUSIC ${snapshot.titleMusic ? 'ON' : 'OFF'}`} className="h-12" />
-      <HoldButton keys={one('F3')} label="F3" sub={snapshot.gameMusic ? 'GAME MUSIC' : 'GAME FX'} className="h-12" />
+      <HoldButton keys={one('F1')} label="F1" sub={`MUSIC ${snapshot.music ? 'ON' : 'OFF'}`} className="h-12" />
+      <HoldButton keys={one('F3')} label="F3" sub={`FX ${snapshot.fx ? 'ON' : 'OFF'}`} className="h-12" />
       <HoldButton keys={one('F5')} label="F5" sub={`PLAYERS ${snapshot.players}`} className="h-12" />
       <HoldButton keys={one('F7')} label="F7" sub={`TABLE ${snapshot.table}`} className="h-12" />
       <HoldButton keys={one('H')} label="H" sub="HIGHSCORES" className="h-12" />
