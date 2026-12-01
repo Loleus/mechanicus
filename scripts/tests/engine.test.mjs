@@ -275,6 +275,18 @@ test('original music player: menu tune plays, MUSIC OFF mutes it, table FX play 
   assert.ok(writes > 100, 'table sound effects write the SID');
 });
 
+test('as in the original: the table has no music, only FX; their volume follows FX alone', () => {
+  for (const [music, fx, vol] of [[true, false, 0], [false, true, 15], [true, true, 15]]) {
+    const e = newEngine();
+    e.setMusic(music);
+    e.setFx(fx);
+    e.step();
+    e.startTable();
+    steps(e, 5);
+    assert.equal(e.mem.m[0x1511], vol, `MUSIC ${music} FX ${fx}`);
+  }
+});
+
 test('renderer draws the table playfield and the lower-border message from another bank', () => {
   const e = startTable(1);
   run(e, 80);

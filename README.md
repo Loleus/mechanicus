@@ -154,6 +154,12 @@ dźwięk 6581/8580 w Web Audio. Do wyboru są profile **MOS 6581 R2** (domyślny
 **MUSIC** (F1) to muzyka w menu i na ekranie highscores, a **FX** (F3) to dźwięk podczas gry na stole.
 Wyłączenie FX ustawia głośność odtwarzacza `$1511` na 0, tak jak w oryginale.
 
+W oryginale **nie ma muzyki w czasie gry na stole**: start stołu (`$1fed`) zawsze inicjuje utwór 0
+odtwarzacza (`ldx #$00 / jsr $1500`), który jest pusty i służy tylko do efektów dźwiękowych wyzwalanych
+przez stół (`$150e`/`$150f`). Głośność zależy wyłącznie od przełącznika FX (`lda $b30d / bne`), a MUSIC
+działa tylko w menu i na ekranie highscores. Port robi dokładnie to samo; zgodność zapisów SID na stole
+z oryginałem sprawdzono offline (ta sama głośność i te same efekty klatka po klatce).
+
 Dźwięk jest **domyślnie wyłączony** (SOUND, MUSIC i FX). Włączenie MUSIC albo FX w dowolny sposób (F1/F3
 w menu, karta tytułowa, opcje, przyciski dotykowe) najpierw automatycznie włącza SOUND, więc wybór od razu
 słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuje Web Audio w przeglądarce.
@@ -163,7 +169,7 @@ słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuj
 - `ScreenRenderer` rysuje linia po linii oryginalną bitmapę multicolor stołu, sprite'y (kulka, flippery,
   cele) i napisy w otwartej dolnej ramce („GET READY PLAYER 1”). Te napisy pochodzą z innego banku pamięci
   wideo. Stan rejestrów jest zapisywany po każdej procedurze rastrowej, więc podziały ekranu są zachowane.
-- Palety **Pepto**, **Colodore** i **VICE**. Domyślnie obraz bez pustej ramki (320×220: ekran gry i 20 linii dolnej ramki z komunikatami stołu), jak w WOZZLE wypełnia całą wysokość okna; w opcjach można włączyć pełną ramkę PAL 384×272.
+- Palety **Pepto**, **Colodore** i **VICE**. Domyślnie obraz bez pustej górnej i bocznych ramek (320×232: ekran gry i dolna ramka z komunikatami stołu, z małym marginesem pod napisami), jak w WOZZLE wypełnia całą wysokość okna; w opcjach można włączyć pełną ramkę PAL 384×272.
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
 - Stoły, menu i highscores zajmują **całą wysokość okna** bez pustej górnej ramki (jak w WOZZLE). Nagłówek jest
   przezroczysty i unosi się nad ramką; logo jest teraz na karcie ekranu tytułowego.

@@ -10,11 +10,12 @@ export interface ScreenSource {
 
 export const FULL_BORDER: ScreenSource = { cropX: 0, cropY: 0, width: 384, height: 272 };
 /**
- * Default view (as WOZZLE: no empty border, the floating header lies over the picture): the 320x200
- * display window plus the 20 lines of the open lower border where the tables print their messages
- * ("GET READY PLAYER 1", bonus counts).
+ * Default view (as WOZZLE: no empty top/side border, the floating header lies over the picture):
+ * the 320x200 display window plus the open lower border, where the tables print their messages
+ * ("GET READY PLAYER 1", bonus counts) with sprites on raster lines 259-270, and a few lines of
+ * margin below them so the text never touches the edge of the window.
  */
-export const TRIMMED_BORDER: ScreenSource = { cropX: 32, cropY: 32, width: 320, height: 220 };
+export const TRIMMED_BORDER: ScreenSource = { cropX: 32, cropY: 32, width: 320, height: 232 };
 
 export interface ScreenLayout {
   /** Top-left of the visible (cropped) image, CSS px. */

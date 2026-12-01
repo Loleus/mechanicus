@@ -17,7 +17,7 @@ export interface MechanicusSettings {
   /** Master audio permission (always OFF on a fresh load). */
   soundEnabled: boolean;
   palette: PaletteName;
-  /** Show the full PAL border (384x272) instead of the borderless 320x220 view (display + lower-border messages). */
+  /** Show the full PAL border (384x272) instead of the borderless 320x232 view (display + lower-border messages). */
   fullBorder: boolean;
   crtEnabled: boolean;
   crtAntialiasing: boolean;

@@ -73,7 +73,7 @@ export class MechanicusScene extends Phaser.Scene {
       this.emitState(true);
     };
     this.screenRenderer.setPalette(this.settings.palette);
-    if (import.meta.env.DEV) Object.assign(window, { __mechanicus: this.engine, __mechanicusScene: this });
+    if (import.meta.env.DEV) Object.assign(window, { __mechanicus: this.engine, __mechanicusScene: this, __sid: sidAudio });
 
     this.texture = this.textures.createCanvas(TEXTURE_KEY, SCREEN_W, SCREEN_H)!;
     this.imageData = this.texture.context.createImageData(SCREEN_W, SCREEN_H);
