@@ -8,9 +8,6 @@ import { TitleCard, type TitleCardDock } from './mechanicus/components/TitleCard
 import { TouchControls } from './mechanicus/components/TouchControls';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } from './mechanicus/phaser/screenLayout';
 
-/** First empty frame row under the original title menu text. */
-const MENU_BOTTOM_ROW = 232;
-
 interface FullscreenDocument extends Document {
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => Promise<void> | void;
@@ -193,23 +190,21 @@ export function App() {
 
   // Title card (logo, credit, sound bar, START) next to the original title menu.
   let titleDock: TitleCardDock = 'strip';
-  let titleLarge = false;
+  let titleScale = 4;
   let titleStyle: CSSProperties = { bottom: touchH };
   if (snapshot) {
     const src = snapshot.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
     const lay = computeScreenLayout(viewW, viewH, src, 0, touchH);
     const below = viewH - touchH - (lay.y + lay.height);
+    // The bottom strip sizes itself from the game scale, so it always keeps the same size
+    // relative to the picture (no fixed px, no large/small flip while resizing).
+    titleScale = lay.scale;
     if (lay.x >= 236) {
       titleDock = 'side';
       titleStyle = { left: 0, top: 44, bottom: touchH, width: lay.x };
     } else if (below >= 210) {
       titleDock = 'below';
       titleStyle = { left: 0, right: 0, top: lay.y + lay.height, bottom: touchH };
-    } else {
-      // The big bar needs ~1080 px of width and must stay in the empty space under the last menu
-      // line (frame row 232), so the original title page is never covered.
-      const freeBelowMenu = below + (src.cropY + src.height - MENU_BOTTOM_ROW) * lay.scale;
-      titleLarge = viewW >= 1100 && freeBelowMenu >= 88;
     }
   }
   const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;
@@ -299,7 +294,7 @@ export function App() {
         </div>
       )}
 
-      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} large={titleLarge} />}
+      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} scale={titleScale} />}
 
       {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} />}
 

@@ -59,7 +59,23 @@ function PortedBy({ height = 8 }: { height?: number }) {
   );
 }
 
-function Toggle({ label, on, title, onClick, large }: { label: string; on: boolean; title: string; onClick: () => void; large?: boolean }) {
+function Toggle({
+  label,
+  on,
+  title,
+  onClick,
+  height = 10,
+  padX = 8,
+  padY = 8,
+}: {
+  label: string;
+  on: boolean;
+  title: string;
+  onClick: () => void;
+  height?: number;
+  padX?: number;
+  padY?: number;
+}) {
   return (
     <button
       type="button"
@@ -67,12 +83,13 @@ function Toggle({ label, on, title, onClick, large }: { label: string; on: boole
       title={title}
       aria-label={`${label} ${on ? 'On' : 'Off'}`}
       aria-pressed={on}
-      className={`flex min-w-0 flex-1 items-center justify-center rounded-md border transition ${large ? 'px-3 py-2.5' : 'px-2 py-2'} ${
+      style={{ padding: `${padY}px ${padX}px` }}
+      className={`flex min-w-0 flex-1 items-center justify-center rounded-md border transition ${
         on ? 'border-[#75cec8] bg-[#163644] hover:bg-[#1d4658]' : 'border-slate-700 bg-slate-900 hover:bg-slate-800'
       }`}
     >
       {/* "ON " keeps the width of "OFF": the bar does not jump when switching. */}
-      <C64BitmapText text={`${label} ${on ? 'ON ' : 'OFF'}`} height={large ? 13 : 10} palette={on ? 'cyan' : 'muted'} />
+      <C64BitmapText text={`${label} ${on ? 'ON ' : 'OFF'}`} height={height} palette={on ? 'cyan' : 'muted'} />
     </button>
   );
 }
@@ -81,7 +98,21 @@ function Toggle({ label, on, title, onClick, large }: { label: string; on: boole
  * The master switch has its own colours (red when off, green when on) and a double border, so it
  * never looks like MUSIC / FX next to it.
  */
-function SoundSwitch({ on, onClick, large, ownRow }: { on: boolean; onClick: () => void; large?: boolean; ownRow?: boolean }) {
+function SoundSwitch({
+  on,
+  onClick,
+  height = 10,
+  padX = 8,
+  padY = 8,
+  ownRow,
+}: {
+  on: boolean;
+  onClick: () => void;
+  height?: number;
+  padX?: number;
+  padY?: number;
+  ownRow?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -89,57 +120,126 @@ function SoundSwitch({ on, onClick, large, ownRow }: { on: boolean; onClick: () 
       title="Master sound (browser audio)"
       aria-label={`Sound ${on ? 'On' : 'Off'}`}
       aria-pressed={on}
-      className={`flex min-w-0 items-center justify-center rounded-md border-2 outline ${ownRow ? 'order-first basis-full' : 'flex-[1.35]'} outline-1 outline-offset-2 transition ${large ? 'px-3 py-2' : 'px-2 py-1.5'} ${
+      style={{ padding: `${padY}px ${padX}px` }}
+      className={`flex min-w-0 items-center justify-center rounded-md border-2 outline ${ownRow ? 'order-first basis-full' : 'flex-[1.35]'} outline-1 outline-offset-2 transition ${
         on
           ? 'border-[#89e581] bg-[#143020] outline-[#89e581]/50 hover:bg-[#193d28]'
           : 'border-[#ff8a8a]/80 bg-[#2a0f14] outline-[#ff8a8a]/40 hover:bg-[#3a1419]'
       }`}
     >
-      <C64BitmapText text={`SOUND ${on ? 'ON ' : 'OFF'}`} height={large ? 13 : 10} palette={on ? 'green' : 'red'} />
+      <C64BitmapText text={`SOUND ${on ? 'ON ' : 'OFF'}`} height={height} palette={on ? 'green' : 'red'} />
     </button>
   );
 }
+
+/** Sizes of the bottom strip: CSS px derived from the game scale (CSS px per C64 pixel), so the
+ * bar grows and shrinks with the picture instead of jumping between two fixed variants. */
+function stripMetrics(s: number) {
+  const u = (k: number, min: number) => Math.max(min, Math.round(k * s));
+  return {
+    port: u(2.7, 8),
+    bar: { h: u(2.9, 9), px: u(2.4, 7), py: u(1.8, 6), gap: u(2.2, 6), pad: u(1.6, 5) },
+    start: { h: u(3.1, 10), px: u(5.3, 14), py: u(2.7, 8) },
+    gapX: u(4, 10),
+    gapY: u(1, 2),
+    padX: u(2.7, 8),
+    padY: u(1, 3),
+  };
+}
+
+interface BarSize {
+  h: number;
+  px: number;
+  py: number;
+  gap: number;
+  pad: number;
+}
+
+/** Default (card docks): the fixed small bar as before. */
+const BAR_CARD: BarSize = { h: 10, px: 8, py: 8, gap: 8, pad: 6 };
 
 /**
  * | MUSIC - SOUND - FX | as in the WOZZLE menu: one clearly framed container around the three
  * switches, the wider master SOUND in the middle set apart by dividers.
  */
-function AudioBar({ music, sound, fx, onMusic, onSound, onFx, large, stacked, className = '' }: {
-  music: boolean; sound: boolean; fx: boolean; onMusic: () => void; onSound: () => void; onFx: () => void; large?: boolean;
+function AudioBar({
+  music,
+  sound,
+  fx,
+  onMusic,
+  onSound,
+  onFx,
+  size = BAR_CARD,
+  stacked,
+  className = '',
+}: {
+  music: boolean;
+  sound: boolean;
+  fx: boolean;
+  onMusic: () => void;
+  onSound: () => void;
+  onFx: () => void;
+  size?: BarSize;
   /** Narrow card: SOUND on its own full-width row, MUSIC and FX below it. */
-  stacked?: boolean; className?: string;
+  stacked?: boolean;
+  className?: string;
 }) {
   const divider = stacked ? null : <div className="my-1 w-px shrink-0 bg-slate-600" aria-hidden="true" />;
   return (
     <div
-      className={`flex items-stretch rounded-lg border-2 ${stacked ? 'flex-wrap' : ''} border-slate-500/80 bg-[#060a14] ${large ? 'gap-2.5 p-2' : 'gap-2 p-1.5'} ${className}`}
+      style={{ gap: `${size.gap}px`, padding: `${size.pad}px` }}
+      className={`flex items-stretch rounded-lg border-2 ${stacked ? 'flex-wrap' : ''} border-slate-500/80 bg-[#060a14] ${className}`}
       role="group"
       aria-label="Audio"
     >
-      <Toggle label="MUSIC" on={music} title="Menu F1: music in the menu and highscore screens" onClick={onMusic} large={large} />
+      <Toggle label="MUSIC" on={music} title="Menu F1: music in the menu and highscore screens" onClick={onMusic} height={size.h} padX={size.px} padY={size.py} />
       {divider}
-      <SoundSwitch on={sound} onClick={onSound} large={large} ownRow={stacked} />
+      <SoundSwitch on={sound} onClick={onSound} height={size.h} padX={size.px} padY={size.py} ownRow={stacked} />
       {divider}
-      <Toggle label="FX" on={fx} title="Menu F3: sound effects while playing" onClick={onFx} large={large} />
+      <Toggle label="FX" on={fx} title="Menu F3: sound effects while playing" onClick={onFx} height={size.h} padX={size.px} padY={size.py} />
     </div>
   );
 }
 
-function StartButton({ onClick, large, className = '' }: { onClick: () => void; large?: boolean; className?: string }) {
+function StartButton({
+  onClick,
+  height = 11,
+  padX = 16,
+  padY = 10,
+  className = '',
+}: {
+  onClick: () => void;
+  height?: number;
+  padX?: number;
+  padY?: number;
+  className?: string;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       title="Start game (SPACE)"
       aria-label="Start"
-      className={`flex min-w-0 items-center justify-center rounded-md border-2 border-[#edf171]/70 bg-[#2e2c9b] transition hover:bg-[#3f3dc4] ${large ? 'px-6 py-3' : 'px-4 py-2.5'} ${className}`}
+      style={{ padding: `${padY}px ${padX}px` }}
+      className={`flex min-w-0 items-center justify-center rounded-md border-2 border-[#edf171]/70 bg-[#2e2c9b] transition hover:bg-[#3f3dc4] ${className}`}
     >
-      <C64BitmapText text="START" height={large ? 14 : 11} palette="yellow" />
+      <C64BitmapText text="START" height={height} palette="yellow" />
     </button>
   );
 }
 
-export function TitleCard({ snapshot, dock, style, large = true }: { snapshot: MechanicusSnapshot; dock: TitleCardDock; style?: CSSProperties; large?: boolean }) {
+export function TitleCard({
+  snapshot,
+  dock,
+  style,
+  scale = 4,
+}: {
+  snapshot: MechanicusSnapshot;
+  dock: TitleCardDock;
+  style?: CSSProperties;
+  /** CSS px per C64 pixel of the game picture — the bottom strip sizes itself from it. */
+  scale?: number;
+}) {
   const { settings, music, fx } = snapshot;
 
   const toggleSound = () => {
@@ -154,20 +254,24 @@ export function TitleCard({ snapshot, dock, style, large = true }: { snapshot: M
 
   if (dock === 'strip') {
     // No free space around the screen: one bar over the (empty) lower border of the title menu.
+    // Everything scales with the game (stripMetrics), so resizing the window never flips the bar
+    // between two fixed variants and it always keeps the same size relative to the picture.
+    const m = stripMetrics(scale);
     return (
       <div className="pointer-events-none fixed inset-x-0 z-[12] flex justify-center px-2 pb-[env(safe-area-inset-bottom)]" style={style}>
         <div
-          className={`pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-xl bg-black/80 shadow-lg ${large ? 'gap-x-5 gap-y-1 px-3 py-1' : 'gap-x-3 gap-y-1 px-2 py-1'}`}
+          style={{ columnGap: `${m.gapX}px`, rowGap: `${m.gapY}px`, padding: `${m.padY}px ${m.padX}px` }}
+          className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-xl bg-black/80 shadow-lg"
           role="region"
           aria-label="Mechanicus title"
         >
           {/* The logo takes exactly the width of the credit line under it. */}
           <div className="grid grid-cols-[max-content] justify-items-stretch gap-0.5">
             <MechanicusLogo style={{ width: 0, minWidth: '100%' }} />
-            <PortedBy height={large ? 12 : 8} />
+            <PortedBy height={m.port} />
           </div>
-          <AudioBar music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} large={large} />
-          <StartButton onClick={start} large={large} />
+          <AudioBar music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} size={m.bar} />
+          <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} />
         </div>
       </div>
     );
