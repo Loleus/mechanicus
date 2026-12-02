@@ -74,15 +74,17 @@ function PlayingControls() {
   );
 }
 
-function MenuControls({ snapshot }: { snapshot: MechanicusSnapshot }) {
+/**
+ * Touch menu options the title strip does NOT cover: PLAYERS / TABLE / HIGHSCORES. MUSIC / FX /
+ * START are duplicated by the strip's buttons, so the old full shortcut grid is gone — these
+ * three live inside the mobile title layout (portrait band / landscape side column) instead.
+ */
+export function MenuOptionsRow({ snapshot }: { snapshot: MechanicusSnapshot }) {
   return (
-    <div className="grid w-full max-w-xl grid-cols-3 gap-1.5">
-      <HoldButton keys={one('F1')} label="F1" sub={`MUSIC ${snapshot.music ? 'ON' : 'OFF'}`} className="h-12" />
-      <HoldButton keys={one('F3')} label="F3" sub={`FX ${snapshot.fx ? 'ON' : 'OFF'}`} className="h-12" />
-      <HoldButton keys={one('F5')} label="F5" sub={`PLAYERS ${snapshot.players}`} className="h-12" />
-      <HoldButton keys={one('F7')} label="F7" sub={`TABLE ${snapshot.table}`} className="h-12" />
-      <HoldButton keys={one('H')} label="H" sub="HIGHSCORES" className="h-12" />
-      <HoldButton keys={one('SPACE')} label="START" sub="SPACE" className="h-12 border-[#89e581]" />
+    <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
+      <HoldButton keys={one('F5')} label="F5" sub={`PLAYERS ${snapshot.players}`} className="h-11" />
+      <HoldButton keys={one('F7')} label="F7" sub={`TABLE ${snapshot.table}`} className="h-11" />
+      <HoldButton keys={one('H')} label="H" sub="HIGHSCORES" className="h-11" />
     </div>
   );
 }
@@ -114,7 +116,6 @@ export const TouchControls = forwardRef<HTMLDivElement, { snapshot: MechanicusSn
   const { mode } = snapshot;
   let content: ReactNode = null;
   if (mode === 'playing') content = <PlayingControls />;
-  else if (mode === 'menu') content = <MenuControls snapshot={snapshot} />;
   else if (mode === 'highscores' && snapshot.nameEntry) content = <KeyboardControls />;
   else if (mode === 'highscores' || mode === 'intro') {
     content = <HoldButton keys={one('SPACE')} label="CONTINUE" sub="SPACE / RETURN" className="h-12 w-48" />;

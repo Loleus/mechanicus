@@ -1,15 +1,17 @@
 // Start scene companion (WOZZLE "TitleOverlay" pattern): the original Mechanicus logo, the port
-// credit, the sound bar (MUSIC | SOUND | FX) and INTRO / SCORES / START. The original title menu
-// itself stays fully visible — the card is docked in the free space next to (or under) the C64
-// screen, or shrinks to a slim strip over the border when there is no free space.
+// credit, the sound bar (MUSIC | SOUND | FX) and START. The original title menu itself stays
+// fully visible — on desktop the card is docked in free space next to (or under) the C64 screen
+// or shrinks to a slim strip over the border; on mobile it splits into a portrait top/bottom
+// band or two landscape edge columns, so the picture itself is never covered.
 
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import logoUrl from '../assets/mechanicus-logo.png';
 import { sidAudio } from '../audio/sidAudio';
 import { mechanicusBridge, type MechanicusSnapshot } from '../phaser/MechanicusBridge';
 import { C64BitmapText, c64TextHeight } from './C64BitmapText';
 
-export type TitleCardDock = 'side' | 'below' | 'strip';
+/** Desktop docks; `split`/`sides` are the mobile portrait / landscape layouts. */
+export type TitleCardDock = 'side' | 'below' | 'strip' | 'split' | 'sides';
 
 /**
  * Original intro logo (cropped from the intro screen, black = transparent). Drawn once into a
@@ -171,6 +173,7 @@ function AudioBar({
   onFx,
   size = BAR_CARD,
   stacked,
+  column,
   className = '',
   style,
 }: {
@@ -183,14 +186,20 @@ function AudioBar({
   size?: BarSize;
   /** Narrow card: SOUND on its own full-width row, MUSIC and FX below it. */
   stacked?: boolean;
+  /** Landscape side column: one switch per row (a horizontal bar never fits the margin). */
+  column?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
-  const divider = stacked ? null : <div className="my-1 w-px shrink-0 bg-slate-600" aria-hidden="true" />;
+  const divider = column ? (
+    <div className="mx-1 h-px shrink-0 bg-slate-600" aria-hidden="true" />
+  ) : stacked ? null : (
+    <div className="my-1 w-px shrink-0 bg-slate-600" aria-hidden="true" />
+  );
   return (
     <div
       style={{ gap: `${size.gap}px`, padding: `${size.pad}px`, ...style }}
-      className={`flex items-stretch rounded-lg border-2 ${stacked ? 'flex-wrap' : ''} border-slate-500/80 bg-[#060a14] ${className}`}
+      className={`flex items-stretch rounded-lg border-2 ${column ? 'flex-col [&>button]:flex-none' : stacked ? 'flex-wrap' : ''} border-slate-500/80 bg-[#060a14] ${className}`}
       role="group"
       aria-label="Audio"
     >
@@ -237,12 +246,18 @@ export function TitleCard({
   dock,
   style,
   scale = 4,
+  optionsRow,
+  onMetrics,
 }: {
   snapshot: MechanicusSnapshot;
   dock: TitleCardDock;
   style?: CSSProperties;
   /** CSS px per C64 pixel of the game picture — the bottom strip sizes itself from it. */
   scale?: number;
+  /** Touch options row (PLAYERS / TABLE / HIGHSCORES) shown in the mobile layouts. */
+  optionsRow?: ReactNode;
+  /** Extents of the portrait bands, so the game can reserve the space they occupy. */
+  onMetrics?: (m: { top: number; bottom: number }) => void;
 }) {
   const { settings, music, fx } = snapshot;
 
@@ -255,6 +270,89 @@ export function TitleCard({
   const toggleMusic = () => mechanicusBridge.send({ type: 'set_music', on: !music });
   const toggleFx = () => mechanicusBridge.send({ type: 'set_fx', on: !fx });
   const start = () => mechanicusBridge.send({ type: 'tap_key', key: 'SPACE', frames: 3 });
+
+  // Report the portrait band extents (0 for every other dock) so App can keep the picture clear.
+  const topRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!onMetrics) return;
+    const send = () => {
+      const top = dock === 'split' ? topRef.current?.getBoundingClientRect() : undefined;
+      const bottom = dock === 'split' ? bottomRef.current?.getBoundingClientRect() : undefined;
+      onMetrics({
+        top: top ? Math.round(top.bottom) : 0,
+        bottom: bottom ? Math.round(window.innerHeight - bottom.top) : 0,
+      });
+    };
+    send();
+    window.addEventListener('resize', send);
+    return () => window.removeEventListener('resize', send);
+  }, [onMetrics, dock]);
+
+  if (dock === 'split' || dock === 'sides') {
+    // Mobile: the picture keeps its own space. Portrait stacks the logo/credit above the game
+    // and the controls below it; landscape parks the logo column at the left edge and the
+    // controls at the right edge, so the game gets the full screen height.
+    const m = stripMetrics(scale);
+    const logoColumn = (
+      <div className="flex w-full flex-col items-center gap-0.5">
+        <MechanicusLogo className="w-full" />
+        <PortedBy height={m.port} />
+      </div>
+    );
+    if (dock === 'split') {
+      return (
+        <>
+          {/* Portrait: logo + credit above the picture. */}
+          <div
+            ref={topRef}
+            className="pointer-events-none fixed inset-x-0 top-[calc(2.75rem+env(safe-area-inset-top))] z-[12] flex justify-center px-3 pt-1"
+          >
+            <div
+              className="pointer-events-auto flex w-full max-w-[24rem] flex-col items-center gap-1 rounded-xl bg-black/70 px-3 py-2 shadow-lg"
+              role="region"
+              aria-label="Mechanicus logo"
+            >
+              {logoColumn}
+            </div>
+          </div>
+          {/* Portrait: sound bar + START (+ touch options) below the picture. */}
+          <div
+            ref={bottomRef}
+            className="pointer-events-none fixed inset-x-0 bottom-0 z-[12] flex justify-center px-3 pb-[env(safe-area-inset-bottom)]"
+          >
+            <div
+              className="pointer-events-auto flex w-full max-w-[34rem] flex-col items-center gap-2 rounded-xl bg-black/70 px-3 py-2 shadow-lg"
+              role="region"
+              aria-label="Mechanicus title"
+            >
+              <div className="flex w-full flex-wrap items-center justify-center gap-2">
+                <AudioBar music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} size={m.bar} />
+                <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} />
+              </div>
+              {optionsRow && <div className="w-full">{optionsRow}</div>}
+            </div>
+          </div>
+        </>
+      );
+    }
+    // Landscape: full-height picture; logo/credit centred at the left edge (options pinned
+    // under it), the sound bar and START centred at the right edge.
+    return (
+      <>
+        <div className="pointer-events-none fixed inset-y-0 left-0 z-[12] flex w-[clamp(6.5rem,18vw,11rem)] flex-col items-center justify-center gap-2 px-1.5 py-2 pl-[env(safe-area-inset-left)]">
+          <div className="pointer-events-auto flex w-full flex-col items-center gap-1">{logoColumn}</div>
+          {optionsRow && <div className="pointer-events-auto absolute inset-x-1.5 bottom-2">{optionsRow}</div>}
+        </div>
+        <div className="pointer-events-none fixed inset-y-0 right-0 z-[12] flex w-[clamp(6.5rem,18vw,11rem)] flex-col items-center justify-center gap-2 px-1.5 py-2 pr-[env(safe-area-inset-right)]">
+          <div className="pointer-events-auto flex w-full flex-col items-center gap-2">
+            <AudioBar column music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} size={m.bar} />
+            <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} className="w-full" />
+          </div>
+        </div>
+      </>
+    );
+  }
 
   if (dock === 'strip') {
     // No free space around the screen: one bar over the (empty) lower border of the title menu.

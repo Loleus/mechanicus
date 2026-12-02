@@ -5,7 +5,7 @@ import { C64BitmapText } from './mechanicus/components/C64BitmapText';
 import { HelpOverlay } from './mechanicus/components/HelpOverlay';
 import { SettingsModal } from './mechanicus/components/SettingsModal';
 import { TitleCard, type TitleCardDock } from './mechanicus/components/TitleCard';
-import { TouchControls } from './mechanicus/components/TouchControls';
+import { MenuOptionsRow, TouchControls } from './mechanicus/components/TouchControls';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } from './mechanicus/phaser/screenLayout';
 
 /** Last line of the original title menu text — the bottom strip lives under it. */
@@ -103,6 +103,11 @@ export function App() {
 
   const overlayOpen = settingsOpen || helpOpen;
   const paused = userPaused || overlayOpen;
+  // The title card (and its portrait bands) live only on the unpaused title menu.
+  const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;
+  // Portrait mobile bands report their pixel extents here so the picture can avoid them.
+  const [bandMetrics, setBandMetrics] = useState({ top: 0, bottom: 0 });
+  const handleBandMetrics = useCallback((m: { top: number; bottom: number }) => setBandMetrics(m), []);
 
   // Portal SDKs / PWA updater listen to this small DOM signal.
   useEffect(() => {
@@ -135,7 +140,10 @@ export function App() {
     const send = () => {
       const bottom = Math.round(showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0);
       setTouchH(bottom);
-      mechanicusBridge.send({ type: 'set_reserved', top: 0, bottom });
+      // Portrait title bands claim their own space; every other dock floats over the picture.
+      const top = showTitle ? bandMetrics.top : 0;
+      const bandBottom = showTitle ? bandMetrics.bottom : 0;
+      mechanicusBridge.send({ type: 'set_reserved', top, bottom: Math.max(bottom, bandBottom) });
     };
     send();
     const el = controlsRef.current;
@@ -143,7 +151,7 @@ export function App() {
     const ro = new ResizeObserver(send);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [showTouch, snapshot?.mode, viewH]);
+  }, [showTouch, snapshot?.mode, viewH, showTitle, bandMetrics]);
 
   // Pause hotkey (the C64 keyboard owns everything else; P is needed for names).
   useEffect(() => {
@@ -197,12 +205,24 @@ export function App() {
   let titleStyle: CSSProperties = { bottom: touchH };
   if (snapshot) {
     const src = snapshot.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
-    const lay = computeScreenLayout(viewW, viewH, src, 0, touchH);
-    const below = viewH - touchH - (lay.y + lay.height);
+    // The portrait mobile bands reserve their space; every other dock floats over free areas.
+    const reservedTop = showTitle ? bandMetrics.top : 0;
+    const reservedBottom = Math.max(touchH, showTitle ? bandMetrics.bottom : 0);
+    const lay = computeScreenLayout(viewW, viewH, src, reservedTop, reservedBottom);
+    const below = viewH - reservedBottom - (lay.y + lay.height);
     // The bottom strip sizes itself from the game scale, so it always keeps the same size
     // relative to the picture (no fixed px, no large/small flip while resizing).
     titleScale = lay.scale;
-    if (lay.x >= 236) {
+    const mobile = coarse || viewW < 768;
+    if (mobile && viewH >= viewW) {
+      // Portrait: logo/credit above the picture, controls below — nothing covers the game.
+      titleDock = 'split';
+      titleStyle = {};
+    } else if (mobile) {
+      // Landscape: logo at the left edge, controls at the right edge, game at full height.
+      titleDock = 'sides';
+      titleStyle = {};
+    } else if (lay.x >= 236) {
       titleDock = 'side';
       titleStyle = { left: 0, top: 44, bottom: touchH, width: lay.x };
     } else if (below >= 210) {
@@ -213,11 +233,10 @@ export function App() {
       // screen, so the gaps above and below the bar are always equal. Falls back to bottom
       // anchoring when the band is too short for the proportional bar.
       const bandTop = lay.y + (MENU_BOTTOM_ROW - src.cropY) * lay.scale;
-      const bandH = viewH - touchH - bandTop;
+      const bandH = viewH - reservedBottom - bandTop;
       if (bandH >= 19 * lay.scale + 8) titleStyle = { top: bandTop, bottom: touchH };
     }
   }
-  const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;
 
   const trainerOn = snapshot && (snapshot.settings.trainer.infiniteBalls || snapshot.settings.trainer.infiniteTime);
 
@@ -304,7 +323,16 @@ export function App() {
         </div>
       )}
 
-      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} scale={titleScale} />}
+      {showTitle && snapshot && (
+        <TitleCard
+          snapshot={snapshot}
+          dock={titleDock}
+          style={titleStyle}
+          scale={titleScale}
+          optionsRow={<MenuOptionsRow snapshot={snapshot} />}
+          onMetrics={handleBandMetrics}
+        />
+      )}
 
       {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} />}
 
