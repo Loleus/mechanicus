@@ -59,11 +59,9 @@ export class ScreenRenderer {
   /** Sprite DMA state per sprite: current row (0..20) or -1 when idle; Y-expansion toggle. */
   private readonly sprRow = new Int8Array(8);
   private readonly sprExp = new Uint8Array(8);
-  /** Sub-frame sprite positions (extrapolated per band) + band->prev-band maps. Grown on demand. */
+  /** Sub-frame sprite positions extrapolated per band (grown on demand). */
   private extX = new Int16Array(64);
   private extY = new Int16Array(64);
-  private prevMatch = new Int32Array(64);
-  private prev2Match = new Int32Array(64);
 
   setPalette(name: PaletteName): void {
     this.palette = paletteRgba(name);
@@ -224,29 +222,21 @@ export class ScreenRenderer {
     bands: readonly DisplayBand[],
     interp?: { alpha: number; prev: readonly DisplayBand[]; prev2: readonly DisplayBand[] },
   ): Int16Array | null {
-    if (!interp || interp.alpha <= 0 || bands.length === 0 || interp.prev.length === 0 || interp.prev2.length === 0) return null;
+    if (!interp || interp.alpha <= 0 || bands.length === 0) return null;
+    // Bands come from fixed raster handlers, so the structure is identical frame to frame and
+    // band i is the same handler output as band i of the earlier frames. On a structure change
+    // (mode switch) skip the interpolation for this frame — stepping once is harmless.
+    if (interp.prev.length !== bands.length || interp.prev2.length !== bands.length) return null;
     const n = bands.length * 8;
     if (this.extX.length < n) {
       this.extX = new Int16Array(n);
       this.extY = new Int16Array(n);
-      this.prevMatch = new Int32Array(bands.length);
-      this.prev2Match = new Int32Array(bands.length);
     }
-    // The band active at a line in an earlier frame = the greatest band line <= that line.
-    const matchLine = (arr: readonly DisplayBand[], line: number): number => {
-      let best = 0;
-      for (let i = 0; i < arr.length; i++) { if (arr[i].line <= line) best = i; else break; }
-      return best;
-    };
     const a = interp.alpha;
     for (let bi = 0; bi < bands.length; bi++) {
-      const pm = matchLine(interp.prev, bands[bi].line);
-      const p2m = matchLine(interp.prev2, bands[bi].line);
-      this.prevMatch[bi] = pm;
-      this.prev2Match[bi] = p2m;
       const v = bands[bi].vic;
-      const pv = interp.prev[pm].vic;
-      const pv2 = interp.prev2[p2m].vic;
+      const pv = interp.prev[bi].vic;
+      const pv2 = interp.prev2[bi].vic;
       for (let s = 0; s < 8; s++) {
         const cx = v[s * 2] | (((v[0x10] >> s) & 1) << 8), cy = v[1 + s * 2];
         const px = pv[s * 2] | (((pv[0x10] >> s) & 1) << 8), py = pv[1 + s * 2];
@@ -289,7 +279,7 @@ export class ScreenRenderer {
         const off = offsets?.[s];
         const dy = this.sprRow[s];
         if (dy < 0) continue;
-        const rawX = ext ? ext[bi * 8 + s] : (v[s * 2] | (((v[0x10] >> s) & 1) << 8));
+        const rawX = ext ? this.extX[bi * 8 + s] : (v[s * 2] | (((v[0x10] >> s) & 1) << 8));
         const sx = Math.round(rawX + (off ? off.dx : 0));
         const xexp = (v[0x1d] >> s) & 1;
         const mc = (v[0x1c] >> s) & 1;
