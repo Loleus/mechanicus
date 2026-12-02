@@ -173,6 +173,7 @@ słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuj
   wideo. Stan rejestrów jest zapisywany po każdej procedurze rastrowej, więc podziały ekranu są zachowane.
 - Palety **Pepto**, **Colodore** i **VICE**. Domyślnie obraz bez pustej górnej i bocznych ramek (320×223: ekran gry i dolna ramka z komunikatami stołu, z marginesem 3 linii pod napisami), jak w WOZZLE wypełnia całą wysokość okna; w opcjach można włączyć pełną ramkę PAL 384×272.
 - Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
+- **SMOOTH MOTION** (domyślnie włączone, OPCJE → GRAPHIC): każdy odświeżony ekran miesza dwie ostatnie klatki50 Hz — powolna animacja (gwiazdy na liście wyników, zjazd FLD intro, kulka) płynnie przesuwa się na ekranach 60/120/144 Hz zamiast skakać. Logika gry i reakcja na kliaturę pozostają bez opóźnienia; koszt to jedna klatka prezentacji (jak w dawnej opcji SMOOTH MOTION z wersji emulatorowej).
 - Stoły, menu i highscores zajmują **całą wysokość okna** bez pustej górnej ramki (jak w WOZZLE). Nagłówek jest
   przezroczysty i unosi się nad ramką; logo jest teraz na karcie ekranu tytułowego.
 - Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`).

@@ -19,6 +19,8 @@ export interface MechanicusSettings {
   palette: PaletteName;
   /** Show the full PAL border (384x272) instead of the borderless 320x223 view (display + lower-border messages). */
   fullBorder: boolean;
+  /** SMOOTH MOTION: crossfade the two latest 50 Hz frames on every display refresh. */
+  smoothMotion: boolean;
   crtEnabled: boolean;
   crtAntialiasing: boolean;
   /** Multiplier vs 1 native C64 scanline (0.5 .. 2.5). */
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: MechanicusSettings = {
   soundEnabled: false,
   palette: 'pepto',
   fullBorder: false,
+  smoothMotion: true,
   crtEnabled: true,
   ...CRT_MODE_DEFAULTS.color,
   crtColorMode: 'color',
@@ -64,6 +67,7 @@ export function sanitizeSettings(raw: Partial<MechanicusSettings> | null | undef
     soundEnabled: false,
     palette: PALETTE_NAMES.includes(p.palette as PaletteName) ? (p.palette as PaletteName) : d.palette,
     fullBorder: typeof p.fullBorder === 'boolean' ? p.fullBorder : d.fullBorder,
+    smoothMotion: typeof p.smoothMotion === 'boolean' ? p.smoothMotion : d.smoothMotion,
     crtEnabled: typeof p.crtEnabled === 'boolean' ? p.crtEnabled : d.crtEnabled,
     crtAntialiasing: typeof p.crtAntialiasing === 'boolean' ? p.crtAntialiasing : d.crtAntialiasing,
     crtRasterWidth: clamp(p.crtRasterWidth, 0.5, 2.5, d.crtRasterWidth),

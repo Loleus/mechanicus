@@ -60,6 +60,13 @@ test('settings are sanitised; sound never starts enabled', () => {
   assert.deepEqual(Object.keys(CRT_MODE_DEFAULTS).sort(), ['bw', 'color', 'mono']);
 });
 
+test('smooth motion defaults on and only accepts booleans', () => {
+  assert.equal(DEFAULT_SETTINGS.smoothMotion, true);
+  assert.equal(sanitizeSettings({ smoothMotion: false }).smoothMotion, false);
+  assert.equal(sanitizeSettings({ smoothMotion: 'yes' }).smoothMotion, true);
+  assert.equal(sanitizeSettings({}).smoothMotion, true);
+});
+
 test('bridge replays pause/reserved state to a scene that subscribes late', () => {
   mechanicusBridge.send({ type: 'set_reserved', top: 44, bottom: 120 });
   mechanicusBridge.send({ type: 'set_paused', paused: true });
