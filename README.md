@@ -189,7 +189,7 @@ słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuj
 | Prawy flipper | Prawy Shift, /, → | Prawy SHIFT |
 | Wystrzelenie kulki | F1 / F3 / F5 / F7, ↑ | F1/F3/F5/F7 |
 | Szturchnięcie stołu | Spacja, ↓ | SPACE |
-| Powrót do menu | Esc / Page Up (przycisk MENU) | RESTORE |
+| Powrót do menu | Esc (przycisk MENU) | RESTORE |
 | Menu | F1 muzyka, F3 dźwięk na stole (FX), F5 gracze 1–4, F7 stół 1–3, Spacja start | |
 | Menu: intro / highscores | I / H | — / H |
 | Zamknięcie intro / listy wyników | Spacja, Esc (intro także Enter) | SPACE |

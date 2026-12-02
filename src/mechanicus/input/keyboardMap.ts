@@ -4,8 +4,9 @@
 import type { C64Key } from './c64Keys';
 import type { GameMode } from '../logic/mechanicusEngine';
 
-/** Special actions that are not plain C64 keys (Esc / PageUp = RESTORE: back to the menu,
- * closes the intro and the highscore list). */
+/** Special actions that are not plain C64 keys (Esc = RESTORE: back to the menu,
+ * closes the intro and the highscore list). Only Esc — PageUp sits right above the cursor
+ * keys on laptops and must never exit the game. */
 export type SpecialAction = 'restore';
 
 const BASE: Record<string, readonly C64Key[]> = {
@@ -72,5 +73,5 @@ export function mapKeyboardCode(code: string, mode: GameMode): readonly C64Key[]
 }
 
 export function mapSpecialCode(code: string): SpecialAction | null {
-  return code === 'Escape' || code === 'PageUp' ? 'restore' : null;
+  return code === 'Escape' ? 'restore' : null;
 }
