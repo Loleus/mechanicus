@@ -403,10 +403,7 @@ void main() {
   float strip = smoothstep(0.18, 0.3, -R.y) * smoothstep(0.85, 0.55, -R.y) * smoothstep(0.9, 0.4, abs(R.x + 0.2));
   float window = smoothstep(0.35, 0.5, -R.x) * smoothstep(0.95, 0.7, -R.x) * smoothstep(0.6, 0.2, abs(R.y));
   float env = (strip * 1.1 + window * 0.6) * spec * (0.4 + 0.6 * gloss) * (1.0 - 0.85 * floorW);
-  // Slow light sweep over glossy surfaces.
-  float sw = n.x * 0.8 + n.y * 0.5 - u_time * 70.0;
-  float swp = mod(sw, 520.0) - 260.0;
-  float sweep = exp(-swp * swp / 70.0) * spec * gloss * 0.9;
+  float sweep = 0.0; // removed: the moving light band was visual noise
 
   // ---- shadows and occlusion
   float hc = hS(n);
@@ -427,7 +424,7 @@ void main() {
   vec3 tint = metal ? mix(vec3(1.0), alb * 1.4, 0.65) : vec3(1.0);
   vec3 col = diffAlb * (u_ambient + diff * u_key * 1.4 + rimD * u_rim * 0.6) * shadow * ao;
   col += (specK * u_key + rimS * u_rim * 0.8) * tint * shadow;
-  col += (env * u_env + sweep * u_env) * tint * (metal ? 1.4 : 0.8);
+  col += env * u_env * tint * (metal ? 1.4 : 0.8);
   if (surf > 4.5) col += alb * spec * 0.18; // light inside glass and gems
   vec3 glowL = texture2D(u_glow, nuv(n)).rgb;
   float bloom = u_params.w * 2.0;
@@ -439,6 +436,7 @@ void main() {
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = clamp(mix(vec3(lum), col, 1.15), 0.0, 1.0);
   vec2 vq = (q - 0.5) * vec2(1.0, 1.1);
+  float artCov = 0.0;
   // ---- painted artwork: shown where the live screen still matches the painting's baseline.
   if (u_artOn > 0.5) {
     vec2 a0 = floor(n - 0.5);
@@ -448,6 +446,7 @@ void main() {
     vec2 wc = artW(a0 + vec2(0.0, 1.0));
     vec2 wd = artW(a0 + vec2(1.0, 1.0));
     vec2 w = mix(mix(wa, wb, at.x), mix(wc, wd, at.x), at.y);
+    artCov = max(artCov, max(w.x, w.y));
     // Sharpen the blend edge to about one display pixel.
     w = clamp((w - 0.5) * (0.5 / max(u_px, 0.05)) + 0.5, 0.0, 1.0) * step(0.001, w);
     vec4 rm = texture2D(u_remap, vec2((floor(n.y) + 0.5) / NAT.y, 0.5));
@@ -455,14 +454,15 @@ void main() {
       float by = floor(rm.r * 255.0 + 0.5) + 256.0 * floor(rm.g * 255.0 + 0.5) + fract(n.y);
       vec2 auv = (vec2(n.x, by) - u_artRect.xy) / u_artRect.zw;
       vec3 art = texture2D(u_art, clamp(auv, 0.0, 1.0)).rgb;
-      // Live lights also glow over the painting, and a slow sheen runs across it.
+      // Live lights also glow over the painting.
       art += glowL * bloom * 0.35;
-      float sh = mod(n.x * 0.8 + n.y * 0.5 - u_time * 70.0, 520.0) - 260.0;
-      art += art * exp(-sh * sh / 140.0) * 0.18;
       col = mix(col, art, w.x);
       col = mix(col, art * 0.45, w.y * (1.0 - w.x));
     }
   }
+  // Classic black stays pure black — material grain on it reads as noise or stars.
+  vec4 livePx = texture2D(u_map, (n - 0.5) / NAT);
+  if (artCov < 0.001 && livePx.b < 0.002 && idxOf(livePx) < 0.5) col = vec3(0.0);
   col *= 0.78 + 0.22 * smoothstep(0.85, 0.3, length(vq));
   gl_FragColor = vec4(col, 1.0);
 }
@@ -715,8 +715,9 @@ export class HdRenderer {
     const ti = row / LUT_ROWS;
     const art = lineKeys ? this.artFor(ti) : null;
     gl.uniform1f(u('u_artOn'), art ? 1 : 0);
-    // The menu's logo sprites (frame lines 0-110) are the old animation: replaced by the painting.
-    gl.uniform1f(u('u_spriteMaxY'), HD_ART[ti].name === 'menu' ? 110 : 0);
+    // Sprites the painting replaces: the menu's logo animation and the starfields of the
+    // highscores and the intro (gameplay sprites on the tables are never suppressed).
+    gl.uniform1f(u('u_spriteMaxY'), HD_ART[ti].spriteMaxY);
     const rect = HD_ART[ti].rect;
     gl.uniform4f(u('u_artRect'), rect.x, rect.y, rect.width, rect.height);
     gl.uniform1i(u('u_art'), 6);

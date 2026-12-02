@@ -30,7 +30,7 @@ SCREENS = {
     'table3': (True, (255, 0, 320, 223)),
 }
 # Per screen: crop of the reference and output size (intro = its raster window 320x192).
-WINDOW = {'intro': ((32, 36, 352, 228), 1120, 672)}
+WINDOW = {'intro': ((32, 36, 352, 228), 1120, 686)}
 W, H = 160, 112  # matching resolution
 
 
