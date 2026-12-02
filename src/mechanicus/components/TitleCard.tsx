@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode 
 import logoUrl from '../assets/mechanicus-logo.png';
 import { sidAudio } from '../audio/sidAudio';
 import { mechanicusBridge, type MechanicusSnapshot } from '../phaser/MechanicusBridge';
-import { C64BitmapText, c64TextHeight } from './C64BitmapText';
+import { C64BitmapText } from './C64BitmapText';
 
 /** Desktop docks; `split`/`sides` are the mobile portrait / landscape layouts. */
 export type TitleCardDock = 'side' | 'below' | 'strip' | 'split' | 'sides';
@@ -359,10 +359,6 @@ export function TitleCard({
     // Everything scales with the game (stripMetrics), so resizing the window never flips the bar
     // between two fixed variants and it always keeps the same size relative to the picture.
     const m = stripMetrics(scale);
-    // The credit line hangs under the logo inside the left column, which makes that column
-    // taller than the logo itself. Shift the controls up by exactly that overhang so the logo,
-    // the sound bar and START share one vertical centre line.
-    const portOverhang = c64TextHeight(m.port) + 2;
     return (
       <div className="pointer-events-none fixed inset-x-0 z-[12] flex items-center justify-center px-2 pb-[env(safe-area-inset-bottom)]" style={style}>
         <div
@@ -376,17 +372,8 @@ export function TitleCard({
             <MechanicusLogo style={{ width: 0, minWidth: '100%' }} />
             <PortedBy height={m.port} />
           </div>
-          <AudioBar
-            music={music}
-            sound={settings.soundEnabled}
-            fx={fx}
-            onMusic={toggleMusic}
-            onSound={toggleSound}
-            onFx={toggleFx}
-            size={m.bar}
-            style={{ marginBottom: portOverhang }}
-          />
-          <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} style={{ marginBottom: portOverhang }} />
+          <AudioBar music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} size={m.bar} />
+          <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} />
         </div>
       </div>
     );
