@@ -157,7 +157,7 @@ export function TitleCard({ snapshot, dock, style, large = true }: { snapshot: M
     return (
       <div className="pointer-events-none fixed inset-x-0 z-[12] flex justify-center px-2 pb-[env(safe-area-inset-bottom)]" style={style}>
         <div
-          className={`pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-xl border border-[#706deb]/80 bg-[#0b1021]/90 shadow-lg ${large ? 'gap-x-5 gap-y-1 px-3 py-1' : 'gap-x-3 gap-y-1 px-2 py-1'}`}
+          className={`pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-xl bg-black/80 shadow-lg ${large ? 'gap-x-5 gap-y-1 px-3 py-1' : 'gap-x-3 gap-y-1 px-2 py-1'}`}
           role="region"
           aria-label="Mechanicus title"
         >
