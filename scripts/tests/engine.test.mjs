@@ -330,28 +330,3 @@ test('translator: BCD arithmetic, overlapping `bit` skip and patched operands', 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('HD material map matches the classic frame and does not change it', () => {
-  const { LAYER_BORDER, LAYER_FLOOR, LAYER_SPRITE } = load('src/mechanicus/graphics/screenRenderer.ts');
-  const e = new MechanicusEngine({ start: 'menu', highscores: null });
-  for (let i = 0; i < 50; i++) e.step();
-  e.setTable(1); e.startTable();
-  for (let i = 0; i < 100; i++) e.step();
-  const plain = new ScreenRenderer();
-  plain.render(e.screenMem, e.colorRam, e.bands);
-  const hd = new ScreenRenderer();
-  hd.hdMapEnabled = true;
-  hd.render(e.screenMem, e.colorRam, e.bands);
-  assert.deepEqual(Array.from(hd.frame), Array.from(plain.frame), 'the HD map must not alter the classic picture');
-  const m = hd.hdMap;
-  assert.equal(m.length, SCREEN_W * SCREEN_H * 4);
-  const layers = new Set();
-  let mismatched = 0;
-  for (let p = 0; p < SCREEN_W * SCREEN_H; p++) {
-    layers.add(m[p * 4 + 1]);
-    assert.ok(m[p * 4] < 16);
-    // Every pixel's colour index reproduces the classic colour (except black floor sentinel pixels).
-    if (hd.palette[m[p * 4]] !== hd.frame[p] && m[p * 4] !== 0) mismatched++;
-  }
-  assert.ok(layers.has(LAYER_BORDER) && layers.has(LAYER_FLOOR) && layers.has(LAYER_SPRITE));
-  assert.equal(mismatched, 0);
-});

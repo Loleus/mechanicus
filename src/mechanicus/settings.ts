@@ -10,15 +10,12 @@ export interface TrainerSettings {
 }
 
 export type CrtColorMode = 'color' | 'bw' | 'mono';
-/** 'c64' = the original picture, 'hd' = the modern repainted remake renderer. */
-export type VisualStyle = 'c64' | 'hd';
 export type TouchControlsMode = 'auto' | 'on' | 'off';
 
 export interface MechanicusSettings {
   sidProfile: SidProfile;
   /** Master audio permission (always OFF on a fresh load). */
   soundEnabled: boolean;
-  visualStyle: VisualStyle;
   palette: PaletteName;
   /** Show the full PAL border (384x272) instead of the borderless 320x223 view (display + lower-border messages). */
   fullBorder: boolean;
@@ -44,7 +41,6 @@ export const PALETTE_NAMES: readonly PaletteName[] = ['pepto', 'colodore', 'vice
 export const DEFAULT_SETTINGS: MechanicusSettings = {
   sidProfile: '6581-r2',
   soundEnabled: false,
-  visualStyle: 'c64',
   palette: 'pepto',
   fullBorder: false,
   crtEnabled: true,
@@ -66,7 +62,6 @@ export function sanitizeSettings(raw: Partial<MechanicusSettings> | null | undef
   return {
     sidProfile: p.sidProfile === '6581-r4' || p.sidProfile === '8580' ? p.sidProfile : '6581-r2',
     soundEnabled: false,
-    visualStyle: p.visualStyle === 'hd' ? 'hd' : 'c64',
     palette: PALETTE_NAMES.includes(p.palette as PaletteName) ? (p.palette as PaletteName) : d.palette,
     fullBorder: typeof p.fullBorder === 'boolean' ? p.fullBorder : d.fullBorder,
     crtEnabled: typeof p.crtEnabled === 'boolean' ? p.crtEnabled : d.crtEnabled,

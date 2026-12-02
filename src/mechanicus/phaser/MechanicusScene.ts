@@ -5,8 +5,6 @@
 import Phaser from 'phaser';
 import { sidAudio } from '../audio/sidAudio';
 import { CrtOverlay } from '../graphics/crtShader';
-import { HdRenderer } from '../graphics/hdRenderer';
-import { THEME_INTRO, THEME_MENU, THEME_SCORES, THEME_TABLE1 } from '../graphics/hdThemes';
 import { PAL_FPS, SCREEN_H, SCREEN_W, ScreenRenderer } from '../graphics/screenRenderer';
 import type { C64Key } from '../input/c64Keys';
 import { mapKeyboardCode, mapSpecialCode } from '../input/keyboardMap';
@@ -28,8 +26,6 @@ export class MechanicusScene extends Phaser.Scene {
   private imageData!: ImageData;
   private screen!: Phaser.GameObjects.Image;
   private crtOverlay: CrtOverlay | null = null;
-  /** Modern HD renderer (created the first time the HD style is used). */
-  private hd: HdRenderer | null = null;
   private layout: ScreenLayout = { x: 0, y: 0, scale: 1, width: SCREEN_W, height: SCREEN_H };
   private reservedTop = 0;
   private reservedBottom = 0;
@@ -142,8 +138,6 @@ export class MechanicusScene extends Phaser.Scene {
       for (const fn of this.cleanupFns.splice(0)) fn();
       this.crtOverlay?.destroy();
       this.crtOverlay = null;
-      this.hd?.destroy();
-      this.hd = null;
       sidAudio.setGamePaused(true);
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
@@ -198,51 +192,13 @@ export class MechanicusScene extends Phaser.Scene {
     if (!this.frameDirty) return;
     this.frameDirty = false;
     const e = this.engine;
-    const hd = this.hdActive();
-    this.screenRenderer.hdMapEnabled = hd;
     this.screenRenderer.render(e.screenMem, e.colorRam, e.bands);
-    if (hd) {
-      this.drawHd();
-      return;
-    }
     new Uint32Array(this.imageData.data.buffer).set(this.screenRenderer.frame);
     this.texture.context.putImageData(this.imageData, 0, 0);
     this.texture.refresh();
   }
 
-  /** True while the modern HD renderer draws the picture (falls back to C64 without WebGL). */
-  private hdActive(): boolean {
-    if (this.settings.visualStyle !== 'hd') return false;
-    if (!this.hd) {
-      const host = this.game.canvas?.parentElement;
-      if (!host) return false;
-      this.hd = new HdRenderer(host);
-    }
-    return this.hd.ok;
-  }
-
-  private hdTheme(): number {
-    const mode = this.engine.mode;
-    if (mode === 'intro') return THEME_INTRO;
-    if (mode === 'menu') return THEME_MENU;
-    if (mode === 'highscores') return THEME_SCORES;
-    return THEME_TABLE1 + Math.max(0, Math.min(2, this.engine.table));
-  }
-
-  private drawHd(): void {
-    if (!this.hd) return;
-    const src = this.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
-    const { x, y, width, height } = this.layout;
-    this.hd.render(this.screenRenderer.hdMap, this.hdTheme(), {
-      x, y, width, height, cropX: src.cropX, cropY: src.cropY, cropW: src.width, cropH: src.height,
-    }, performance.now() / 1000, this.screenRenderer.lineKey);
-  }
-
-  /** Shows either the classic picture (Phaser texture, optional CRT) or the HD canvas. */
   private applyVisualStyle(): void {
-    const hd = this.hdActive();
-    this.hd?.setVisible(hd);
-    this.screen.setVisible(!hd);
     this.crtOverlay?.updateParams(this.crtParams());
   }
 
@@ -256,14 +212,12 @@ export class MechanicusScene extends Phaser.Scene {
     this.screen.setScale(scale);
     this.screen.setPosition(x - src.cropX * scale, y - src.cropY * scale);
     this.crtOverlay?.updateParams(this.crtParams());
-    // The HD picture is drawn at display resolution: redraw it for the new size right away.
-    if (this.hdActive()) this.drawHd();
   }
 
   private crtParams() {
     return {
       // The CRT raster belongs to the authentic C64 picture only.
-      enabled: this.settings.crtEnabled && !(this.settings.visualStyle === 'hd' && (this.hd?.ok ?? true)),
+      enabled: this.settings.crtEnabled,
       antialiasing: this.settings.crtAntialiasing,
       colorMode: this.settings.crtColorMode,
       rasterWidth: this.settings.crtRasterWidth,
@@ -452,7 +406,7 @@ export class MechanicusScene extends Phaser.Scene {
     saveSettings(next);
     this.engine.trainer = { ...next.trainer };
     this.engine.applyTrainers();
-    if (next.palette !== prev.palette || next.visualStyle !== prev.visualStyle) {
+    if (next.palette !== prev.palette) {
       this.screenRenderer.setPalette(next.palette);
       this.applyVisualStyle();
       this.frameDirty = true;
