@@ -1,212 +1,200 @@
-# WOZZLE — Commodore 64 (1992) → React + TypeScript + Phaser 3 + WebSid WASM + PWA
+# MECHANICUS — Commodore 64 (1991) → React + TypeScript + Phaser 3 + WebSid WASM + PWA
 
-Wierna, w 100% działająca offline rekonstrukcja kultowej gry logicznej **WOZZLE** wydanej na Commodore 64 w 1992 roku (**CP-Verlag / Golden Disk / Dark Mights**; muzyka: **Lars Hutzelmann / The Blue Ninja**).
+Port przeglądarkowy pinballa **MECHANICUS** (1991, **CP Verlag**, **Hitech Studio**; kod: *Andrew Miller*,
+grafika: *Tohi*, muzyka: *Markus Müller / Sidbusters*). Działa w 100% offline jako jeden plik HTML, jako PWA
+albo jako paczka dla portali z grami.
 
-Projekt powstał w oparciu o pełną analizę inżynierii wstecznej oryginalnej, niescrakowanej dyskietki C64 (`WOZZLE_intro`, `WOZZLE.GAME`, `WOZZLE.LEV`, `WOZZLE.HSC`) oraz rozpakowanego binarnego obrazu pamięci 6502 (`$0800–$9FFF`). Wszystkie zasoby graficzne, plansze, kody dostępu, tabela rekordów, mechanika gry, oryginalne intro z 1992 roku oraz cykl-dokładna muzyka MOS 6581 SID zostały przeniesione bezpośrednio z kodu i danych C64, bez żadnych zewnętrznych serwerów i zależności sieciowych w czasie działania.
+Port jest **natywny**: gra działa w czystym TypeScript + Phaser 3, tak jak WOZZLE. **Nie ma tu emulatora C64**
+(żadnego interpretera instrukcji, emulacji CPU, VIC czy CIA). WebSid (WASM) służy wyłącznie do syntezy dźwięku
+SID, tak jak w WOZZLE.
+
+Oryginalna logika stołów (fizyka kulki, flippery, odbicia, punktacja, lampki, kulki, czas) została przeniesiona
+**procedura po procedurze** z plików `asm/` do funkcji TypeScript (`src/mechanicus/logic/generated/`). Tłumaczenie
+wykonuje przy budowaniu danych narzędzie `tools/recomp.mjs`. Każda linia wygenerowanego kodu ma w komentarzu
+oryginalną instrukcję, więc port można sprawdzić 1:1 ze źródłem. Wokół logiki działa nowoczesny interfejs
+przeniesiony z projektu WOZZLE: opcje grafiki i dźwięku, shader CRT, przyciski dotykowe, pauza, pełny ekran
+i trainery.
+
+Usunięte zostało wszystko, co nie należy do gry: cracktro (`MECHANICUS -CPS`), loader IEC/fastloader stacji
+1541 oraz NTSC-fixer dopisany w wersji crackowanej. Mechanicus nie miał edytora, więc port go nie zawiera.
+
+> **Etapy portu.** Wszystkie trzy etapy są gotowe: stół 1, stoły 2 i 3 oraz oryginalne intro, ekran
+> tytułowy (menu), lista **BEST TEN SCORES**, ekran **GAME OVER** i wpisywanie imienia. Te ekrany też są
+> oryginalnym kodem przetłumaczonym na TypeScript (intro, czyli prosty efekt FLD, napisano natywnie).
 
 ---
 
 ## Spis treści
-
 1. [Architektura projektu](#architektura-projektu)
-2. [Jak przeniesiono muzykę i dźwięk (SID + SFX)](#1-jak-przeniesiono-muzykę-i-dźwięk-sid--sfx)
-3. [Jak przeniesiono grafikę (C64 Multicolor/Hires, HD Industrial i CRT)](#2-jak-przeniesiono-grafikę-c64-multicolorhires-hd-industrial-i-crt)
-4. [Jak przeniesiono tekst, czcionki, Intro 1992 i Highscores](#3-jak-przeniesiono-tekst-czcionki-intro-1992-i-highscores)
-5. [Jak przeniesiono mechanikę gry, timer i edytor WOZZEDIT](#4-jak-przeniesiono-mechanikę-gry-timer-i-edytor-wozzedit)
-6. [Co jest dodatkowego względem oryginału z 1992 r.](#5-co-jest-dodatkowego-względem-oryginału-z-1992-r)
-7. [Co można jeszcze dodać (pomysły rozwoju / roadmapa)](#6-co-można-jeszcze-dodać-pomysły-rozwoju--roadmapa)
-8. [Uruchamianie, budowanie i wdrażanie](#7-uruchamianie-budowanie-i-wdrażanie)
+2. [Jak działa port](#1-jak-działa-port)
+3. [Stoły](#2-stoły)
+   - [Intro, ekran tytułowy i highscores](#2a-intro-ekran-tytułowy-i-highscores)
+4. [Trainery: nieskończone kulki i czas](#3-trainery)
+5. [Dźwięk (SID → WebSid WASM)](#4-dźwięk)
+6. [Grafika i interfejs](#5-grafika-i-interfejs)
+7. [Sterowanie](#6-sterowanie)
+8. [Uruchamianie, testy, budowanie i wdrażanie](#7-uruchamianie-budowanie-i-wdrażanie)
 
 ---
 
 ## Architektura projektu
 
 ```text
+asm/
+├── MECHANICUS [GP].asm        # Program główny (intro, menu, highscores, odtwarzacz muzyki $1000–$1bff)
+└── LEVEL 1/2/3 .asm           # Trzy spakowane stoły (w oryginale doczytywane do $1c00)
+tools/
+├── asm2bin.py                 # Minimalny asembler składni KickAssembler (z mapą pokrycia bajtów)
+├── depack.mjs                 # Natywny dekompresor stołów (port procedury $0ab8–$0bee)
+├── recomp.mjs                 # Tłumacz procedur 6502 → funkcje TypeScript (uruchamiany przy `npm run data`)
+├── recomp-opcodes.mjs         # Tabela rozkazów dla tłumacza
+└── build-data.mjs             # asm/ → dane + wygenerowana logika                    (npm run data)
 src/
-├── App.tsx                                # Kontener aplikacji, pływające kontrolki, skróty P / R, pauza, Fullscreen
-├── wozzle/
-│   ├── audio/
-│   │   ├── webSid6581Core.ts              # Instancjonowanie WASM DeepSID WebSid + krzywa filtra MOS 6581 R2
-│   │   └── sidAudio.ts                    # Strumieniowanie WebAudio (AudioBufferSourceNode) + synteza SFX
-│   ├── data/
-│   │   ├── wozzleSidBinary.ts             # Oryginalny plik HVSC PSID v2 Wozzle.sid (deflate + base64)
-│   │   ├── webSidWasmBinary.ts            # Cycle-exact websid.wasm (deflate + base64, 100% offline)
-│   │   ├── originalLevels.ts              # 100 plansz ($4000–$58FF), 19 bonusów ($1CC2–$1D0D), 21 kodów, WOZZLE.HSC
-│   │   ├── originalTilesets.ts            # 6 oryginalnych zestawów kafelków ($5900–$5BFF) + 16-klatkowy kursor ($3C00–$3FFF)
-│   │   ├── originalScreenGfx.ts           # Ekran gry 320×200, ramki, panel HUD 320×40, cyfry 8×8, 31-segmentowy pasek czasu
-│   │   └── originalIntroGfx.ts            # Grafika, logo WOZZLE, 8 gwiazdek (sparkle sprites) i skrypt intra 1992
-│   ├── graphics/
-│   │   └── crtShader.ts                   # Proceduralny nakładkowy shader CRT 1084S zsynchronizowany z pikselami C64
-│   ├── logic/
-│   │   └── wozzleEngine.ts                # Reguły obrotu, sprawdzanie wygranej, tasowanie, WOZZEDIT JSON I/O, localStorage
-│   ├── phaser/
-│   │   ├── createWozzleGame.ts            # Konfiguracja Phaser 3 (2D Canvas, pixelArt, limit 30 FPS)
-│   │   ├── WozzleBridge.ts                # Dwukierunkowa szyna zdarzeń React ↔ Phaser
-│   │   ├── WozzleScene.ts                 # Główna scena gry, zegar 50 Hz PAL, hover, relayout Desktop/Landscape/Portrait
-│   │   ├── textureFactory.ts              # Dekoder bitmap C64 (multicolor/hires) do tekstur Phaser
-│   │   └── hdIndustrialTextures.ts        # Generator 4× tekstur HD Industrial (stal, miedziane rury, zawory, manometry)
-│   └── components/
-│       ├── C64BitmapText.tsx              # Renderer oryginalnych bitmapowych fontów C64 i logo WOZZLE
-│       ├── TitleOverlay.tsx               # Ekran tytułowy, wybór etapu, kody dostępu, Highscores, sterowanie audio
-│       ├── SettingsModal.tsx              # Okno OPTIONS (grafika, CRT, audio, ułatwienia, Trainer, reset postępu)
-│       ├── WozzleIntroOverlay.tsx         # Pełnoekranowe odtworzenie oryginalnego intra C64 z 1992 r.
-│       ├── EditorToolbar.tsx              # Pasek narzędzi edytora WOZZEDIT (pędzle, schowek, Test Play, eksport .json)
-│       ├── MobileDpad.tsx                 # Opcjonalny ekranowy joystick C64 dla urządzeń dotykowych
-│       └── PieceIcon.tsx                  # Podgląd pojedynczego kafelka w UI edytora
+├── App.tsx                    # Powłoka React: nagłówek, pauza, opcje, pomoc, przyciski dotykowe
+└── mechanicus/
+    ├── data/
+    │   ├── mechanicusBinary.ts    # AUTO: obraz pamięci gry, 3 rozpakowane stoły, font menu (deflate + base64)
+    │   └── webSidWasmBinary.ts    # Silnik dźwięku WebSid (WASM, deflate + base64)
+    ├── logic/
+    │   ├── generated/             # AUTO: table1–3.ts, music.ts, menu.ts, highscores.ts — oryginalne procedury w TS
+    │   ├── intro.ts               # Oryginalne intro (dłoń + logo, wjazd/wyjazd efektem FLD)
+    │   ├── mechanicusEngine.ts    # Silnik gry: intro, menu, stoły, highscores, klatka 50 Hz, trainery
+    │   ├── memory.ts              # Pamięć gry (dane pod oryginalnymi adresami) i tablica procedur
+    │   └── hardware.ts            # Rejestry widziane przez logikę: sprite'y, kolory, SID, matryca klawiatury
+    ├── graphics/
+    │   ├── screenRenderer.ts      # Rysowanie bitmapy multicolor, ekranu tekstowego i sprite'ów (384×272)
+    │   └── crtShader.ts           # Nakładka WebGL „CRT raster” (kolor / B/W / mono)
+    ├── audio/
+    │   ├── webSid6581Core.ts      # WebSid sterowany rejestr po rejestrze (profile 6581 R2/R4, 8580)
+    │   └── sidAudio.ts            # Kolejka zapisów SID z każdej klatki → Web Audio
+    ├── input/
+    │   ├── c64Keys.ts             # Pozycje klawiszy w matrycy, której używają oryginalne procedury
+    │   └── keyboardMap.ts         # Klawiatura PC → klawisze gry
+    ├── phaser/
+    │   ├── MechanicusScene.ts     # Pętla 50,125 Hz, tekstura ekranu, natychmiastowe wejście, polecenia z UI
+    │   ├── MechanicusBridge.ts    # Szyna React ↔ Phaser
+    │   ├── screenLayout.ts        # Skalowanie z kwadratowym pikselem (pełna ramka PAL / przycięta)
+    │   ├── canvasResize.ts        # Synchronizacja rozmiaru canvasa
+    │   └── createMechanicusGame.ts
+    ├── assets/mechanicus-logo.png # Oryginalne logo z intro (karta tytułowa)
+    ├── components/                # TitleCard, SettingsModal, TouchControls, HelpOverlay, C64BitmapText
+    └── settings.ts                # Ustawienia w localStorage (dźwięk zawsze startuje wyłączony)
+scripts/                           # Build PWA/portali, ikony, testy (node --test)
 ```
 
----
+## 1. Jak działa port
 
-## 1. Jak przeniesiono muzykę i dźwięk (SID + SFX)
+- `npm run data` (`tools/build-data.mjs`):
+  1. asembluje `asm/` (`tools/asm2bin.py`);
+  2. rozpakowuje trzy stoły natywnym dekompresorem `tools/depack.mjs`;
+  3. tłumaczy kod stołów (`$1c00–$3fff`) i odtwarzacz muzyki (`$1000–$1bff`) na TypeScript
+     (`tools/recomp.mjs`):
+     - każda oryginalna procedura staje się funkcją TS (`f22b6()`, `f3577()`, …), a skoki wewnątrz procedury
+       maszyną stanów `switch`;
+     - `jsr` to wywołanie funkcji, `rts` to `return`;
+     - dane (bitmapa `$4000`, tablice krawędzi `$5400/$7200`, tablice odbić `$8c00`, zmienne) zostają pod
+       oryginalnymi adresami, dlatego fizyka liczy dokładnie to samo co w 1991 roku;
+     - procedury: stół 1 — 85, stół 2 — 77, stół 3 — 86;
+  4. tak samo tłumaczy menu (`$b300–$b8d6`, 13 procedur) i highscores (`$ec00–$ffc1`, 10 procedur, razem
+     z gwiezdnym tłem rysowanym przerwaniem rastra co linię). Pętle oczekiwania na klatkę (`lda $28 / cmp $28 /
+     beq`) są punktami „yield”: główny przebieg menu / highscores zatrzymuje się tam i wznawia w następnej
+     klatce. Zapisy rejestrów sprite'ów w środku linii ekranu (gwiazdy) są zapamiętywane z numerem linii.
+- `MechanicusEngine.step()` to jedna klatka PAL. Kolejno wywołuje procedury, które w oryginale były
+  przerwaniami rastra (np. stół 1: `$2de5`, `$2e06`, `$2e20`, `$2e4e`, `$2e6f`, `$2d09`, `$22b6`), a potem
+  jeden przebieg pętli głównej, która odświeża panel. Klatka logiki zajmuje ok. **0,1–0,15 ms**.
+- **Wejście bez opóźnień:** naciśnięcie klawisza trafia od razu do matrycy klawiatury czytanej przez oryginalne
+  procedury, więc flipper rusza w najbliższej klatce gry. Nie ma już buforowania (`MIN_HOLD_FRAMES`) ani mieszania
+  klatek (SMOOTH MOTION), które dodawały opóźnienie. Bardzo krótkie stuknięcie (krótsze niż klatka) jest
+  przytrzymywane przez dokładnie jedną klatkę, żeby nie zginęło.
+- Zgodność sprawdzono offline z oryginalnym kodem: ta sama sekwencja klawiszy daje przez 3000 klatek na
+  każdym stole klatka w klatkę identyczną pozycję i prędkość kulki oraz położenie flipperów. Obraz z renderera
+  zgadza się z oryginałem z dokładnością do kilkudziesięciu pikseli na klatkę.
 
-### Oryginalna ścieżka muzyczna (MOS 6581 SID — cycle-exact)
-- **Źródłowy materiał:** Oryginalny plik HVSC **PSID v2 `Wozzle.sid`** (`14 492 B`, autor: *Lars Hutzelmann / The Blue Ninja*, silnik *Soundmaster*, 1992, flaga PAL MOS 6581) z **5 oryginalnymi podutworami** dokładnie odpowiadającymi procedurze `music_play` (`$1955`) w kodzie 6502:
-  - **Subtune 0 (`$6000`)** — muzyka podczas rozgrywki (*Gameplay*) i ekranu zaliczenia planszy (gra bez przerywania),
-  - **Subtune 1 (`$7700`)** — fanfara `BONUSROUND / FIGHT FOR LIVES!` (`$155F`),
-  - **Subtune 2 (`$7E00`)** — muzyka menu głównego (`$0894`), rundy bonusowej i ekranu kodów dostępu (`$0DD2`),
-  - **Subtune 3 (`$8900`)** — dżingiel `TIME OUT` (`$1550`) i `GAME OVER` (`$08C4`),
-  - **Subtune 4 (`$9000`)** — muzyka tabeli wyników `HIGHSCORES` i ekranu zwycięstwa (`$08D1`).
-- **Silnik emulacji (`webSid6581Core.ts`):**
-  - Zamiast przybliżonej syntezy w JS osadzono bezpośrednio skompilowany silnik WebAssembly **WebSid (`websid.wasm`, Jürgen Wothke)** — ten sam, który napędza **DeepSID**.
-  - Zarówno `websid.wasm`, jak i `Wozzle.sid` są skompresowane `deflate` i osadzone w kodzie jako base64 (`webSidWasmBinary.ts`, `wozzleSidBinary.ts`), a przy starcie rozpakowywane w locie przez `fflate` — zero zapytań HTTP, pełna praca offline nawet w wersji jednoplikowej `dist/index.html`.
-  - Instancjonowanie WASM odbywa się bezpośrednio przez `WebAssembly.instantiate` z ręczną inicjalizacją `DYNAMICTOP_PTR` (po załadowaniu segmentów danych) oraz konstruktorów C++ (`__GLOBAL__sub_I_wavegenerator_cpp`, `__GLOBAL__sub_I_sid_cpp`).
-- **Krytyczna kalibracja filtra MOS 6581 R2:**
-  - W `Wozzle.sid` kanały perkusyjne (szum `NOISE` na głosach 0 i 1) są przepuszczane przez sprzętowy filtr dolnoprzepustowy SID (`$D418 = $1F`) z rejestrem odcięcia `$D416 = $60–$68`.
-  - Surowy `websid.wasm` domyślnie używa bardzo ciemnej krzywej rewizji **6581 R4** (`x_offset = 1473.75`), co tłumi bębny poniżej `~230 Hz`.
-  - W `webSid6581Core.ts` zastosowano dokładne 9 parametrów **DeepSID 6581 R2** przez `_emu_set_filter_config_6581(0.02387, 0.92, 360, 957, 9.36, 118400, 66.1125, 974, 325)` oraz wyzerowanie pogłosu `_emu_set_reverb(0)` po wyborze podutworu. Dzięki temu pasmo `3–8 kHz` bębnów wraca o `+15` do `+20 dB`, dokładnie jak na DeepSID.
-- **Strumieniowanie WebAudio (`sidAudio.ts`):**
-  - Zamiast przestarzałego `ScriptProcessorNode` i bez konieczności osobnego pliku `AudioWorklet` (co działałoby słabo w singlefile `file://`), silnik renderuje bloki `120 ms` z buforem wyprzedzającym `600 ms` i planuje je bez przerw na natywnych `AudioBufferSourceNode`.
-  - Na wyjściu zastosowano wyłącznie 25 Hz filtr usuwający składową stałą (DC offset charakterystyczny dla 6581) oraz 15 ms liniowy fade-in eliminujący trzask inicjalizacji rejestru `$D418` (zero kompresorów dynamiki i sztucznego EQ).
-- **Wybór chipa i filtra w OPTIONS (pod MUSIC / SOUND / FX):**
-  - `MOS 6581 R2 (DeepSID)` — domyślny, dotychczasowy profil.
-  - `MOS 6581 R4 (Dark)` — oryginalna ciemna krzywa odczytana bezpośrednio z osadzonego WebSid WASM przed kalibracją R2.
-  - `MOS 8580 (Linear)` — natywny tryb 8580 (`_emu_set_6581(0)`).
-  - Wybór jest zapisywany, działa niezależnie od grafiki HD/C64 i pozostaje aktywny przy zmianach utworów. Można go ustawić także przy wyłączonym dźwięku. Podczas odtwarzania zmiana usuwa zaplanowane próbki starego MOS-a i od razu generuje dźwięk nowego, bez restartu utworu (możliwe pominięcie krótkiego fragmentu wygenerowanego z wyprzedzeniem). Proceduralne FX nie są zmieniane.
-- **Autentyczna polityka audio C64:**
-  - Przy świeżym uruchomieniu `SOUND` jest zawsze **OFF** (odblokowanie `AudioContext` następuje wyłącznie z gestu użytkownika, zgodnie z wymaganiami Safari/Firefox/Chrome).
-  - **Wzajemne wykluczanie `MUSIC` i `FX`:** dokładnie jak w wielu grach na C64 (gdzie 3 kanały SID nie pozwalały grać jednocześnie muzyki i efektów), aktywne może być **tylko MUSIC**, **tylko FX**, albo **cisza**. Przełączenie na `FX` natychmiast wyłącza `MUSIC` i odwrotnie.
-  - Efekty dźwiękowe (`FX`) generowane są proceduralnie przez WebAudio w stylu oscylatorów SID (kliknięcia UI, ruch kursora, obrót kafelków, zliczanie punktów paska czasu, klik edytora, czyszczenie 2×2 w bonusie).
+## 2. Stoły
 
----
+- Wszystkie **3 oryginalne stoły** (LEVEL 1–3) wybiera się w menu klawiszem F7 (albo w opcjach).
+- Gra wieloosobowa (1–4 graczy, F5) działa jak w oryginale: gracze grają na zmianę i każdy ma własne kulki.
+  Blok graczy (`$1f86–$1fad`) jest przygotowywany tak jak w oryginalnym menu (`$b47d`).
+- Po utracie ostatniej kulki pojawia się oryginalny ekran: **GAME OVER** albo „PLAYER 1 REACHED A HIGHSCORE /
+  PLEASE ENTER YOUR NAME” (do 13 znaków, RETURN kończy). Lista najlepszych dziesięciu wyników jest zapisywana
+  w przeglądarce (`localStorage`), a w opcjach można przywrócić oryginalną (RESET HIGHSCORES).
+- Esc w czasie gry to oryginalny RESTORE, czyli powrót do menu (RESTORE + ← to pauza z oryginału).
 
-## 2. Jak przeniesiono grafikę (C64 Multicolor/Hires, HD Industrial i CRT)
+## 2a. Intro, ekran tytułowy i highscores
 
-### Ekstrakcja oryginalnej grafiki C64
-Wszystkie elementy wizualne trybu **C64** pochodzą wprost z oryginalnych obszarów pamięci VIC-II gry:
-- **6 oryginalnych zestawów kafelków (`originalTilesets.ts`, `$5900–$5BFF`):**
-  - Każdy kafelek ma rozmiar **2×2 znaki C64 (16×16 pikseli)** w trybie **Multicolor** (4-kolorowe dwupiksele: tło `$D021`, kolor wspólny 1 `$D022`, kolor wspólny 2 `$D023`, kolor znaku z Color RAM `$D800+`).
-  - Wszystkie 16 stanów masek połączeń (od pustego `0` do 4-kierunkowego skrzyżowania `15`) oraz 6 palet kolorystycznych zmieniających się co kolejne zestawy poziomów zostały odtworzone piksel w piksel z oryginalnych 16 kolorów palety VIC-II (`C64_PALETTE`).
-- **Ekran gry 320×200 i panel HUD 320×40 (`originalScreenGfx.ts`):**
-  - Oryginalna ozdobna ramka wokół dwóch plansz 8×8 (`160×160` każda) oraz dolny panel statusu (`ROUND`, `SCORE`, `LIVES`, `TIME`) z map ekranu `$0400–$07E7` / `$3800–$3BE7` i zestawów znaków `$2000` / `$2800`.
-  - W trybie portretowym ekran rozdzielany jest na niezależne tekstury: panel HUD (`320×40`) oraz dwie oprawione plansze (`160×160`) ułożone jedna nad drugą.
-- **Animowany kursor 16-klatkowy (`originalTilesets.ts`, `$3C00–$3FFF`):**
-  - Oryginalny sprzętowy sprite VIC-II (24×21 px multicolor, 16 kolejnych ramek po 64 bajty), animowany w grze tak jak w przerwaniu rastrowym `$190B`.
-- **Pasek czasu i cyfry HUD (`textureFactory.ts`):**
-  - Cyfry HIRES 8×8 dla `ROUND` (3 cyfry), `SCORE` (5 cyfr) i `LIVES` (3 cyfry) kolorowane zgodnie z aktywnym motywem.
-  - Pasek czasu złożony z **31 segmentów po 8 stanów wypełnienia** (`248` pikseli rozdzielczości) rysowany dokładnie tak jak procedura `$0FF1` zapisująca znaki `$70–$78` do `$079F`.
-- **8 gwiazdek / sparkle sprites (`originalIntroGfx.ts`):**
-  - Autentyczne animowane sprite'y błysków znane z oryginalnego intro i ekranu logo C64.
+- Gra startuje oryginalnym **intro** (dłoń z kulką i logo MECHANICUS). Spacja, Enter, Esc albo kliknięcie
+  je pomija. W menu klawisz **I** pokazuje intro ponownie.
+- **Ekran tytułowy** to oryginalne menu: logo, przewijane strony tekstu (powitanie, autorzy, podziękowania)
+  i sprite'y opcji (muzyka, FX, gracze, stół). Doszła czwarta strona **THE KEYS** z nowym przypisaniem
+  klawiszy (flippery, wystrzał, szturchnięcie, pauza F9, opcje F10, Esc, I, H, Spacja).
+- **H** w menu otwiera oryginalną listę **BEST TEN SCORES** z gwiezdnym tłem; kliknięcie gdziekolwiek,
+  Spacja albo Esc wraca do menu (także z ekranu GAME OVER).
+- Obok ekranu tytułowego jest karta w stylu WOZZLE: oryginalne logo z intro, „PORTED BY LUKAMI (c)2026”,
+  pasek **MUSIC | SOUND | FX** we własnej ramce (główny przełącznik SOUND jest szerszy, z podwójną ramką,
+  czerwony gdy wyłączony i zielony gdy włączony) oraz przycisk **START**. Gdy obok obrazu C64 nie ma miejsca,
+  karta zmienia się w pasek w pustym dole ekranu tytułowego.
+- Napisy interfejsu (oryginalna czcionka menu Mechanicus) mają te same wielkości co w WOZZLE.
 
-### Nowoczesny tryb HD Industrial (`hdIndustrialTextures.ts`)
-- Proceduralny generator tekstur w rozdzielczości **4× wyższej od C64** (`1280×800` dla całego ekranu, `640×640` dla pojedynczej ramki planszy, `64×64` dla każdego kafelka), tworzony leniwie na `<canvas>` dla każdego z 6 motywów kolorystycznych.
-- Stylistyka: szczotkowana stal, nitowane płyty, miedziane/mosiężne rury i zawory, wgłębione szklane wskaźniki manometrów w panelu HUD oraz dynamicznie zmieniający kolor wskaźnik ciśnienia/czasu (zielony/cyjan → bursztynowy → czerwony przy `<20%` czasu).
-- Co ważne: geometria plansz i kafelków jest identyczna z trybem C64 — przełączenie **C64 ↔ HD** działa w locie bez przerywania rozgrywki.
+## 3. Trainery
 
-### Nakładka CRT Raster Shader (`crtShader.ts`)
-- Symuluje monitor **Commodore 1084S**: linie skanowania (*scanlines*), subtelną maskę fosforową RGB i delikatną poświatę.
-- Kluczowy detal techniczny: w `WozzleScene.ts` (`relayout()`) podziałka rastra (`c64PixelSize`) oraz faza pionowa (`c64OriginY`) są **synchronizowane bezpośrednio z rzeczywistą wysokością jednego piksela C64** na ekranie, co całkowicie eliminuje artefakty mory przy dowolnym skalowaniu okna.
+Trainery są wpięte w wygenerowany kod dokładnie w miejscach, które w oryginale były łatkami bajtów.
+Przełączniki działają od razu, także w trakcie gry:
 
----
+| Trainer | Co zmienia | Stół 1 / 2 / 3 |
+|---|---|---|
+| **INFINITE BALLS** | `sbc #$01` na liczniku kulek (BCD) działa jak `sbc #$00` | `$2a9d` / `$2a4b` / `$2a8c` |
+| **INFINITE TIME** | pomija odliczanie co sekundę (`jsr sub_time`) | `$2dcc` / `$2d30` / `$2d7c` |
+| … oraz kara czasowa | pomija −10 s za utraconą kulkę w fazie czasowej | `$27d9` / `$27b0` / `$27d8` |
 
-## 3. Jak przeniesiono tekst, czcionki, Intro 1992 i Highscores
+Działanie trainerów sprawdzają testy `scripts/tests/engine.test.mjs`.
 
-- **Bitmapowy font C64 (`C64BitmapText.tsx`):**
-  - Cały interfejs stylizowany jest oryginalną czcionką bitmapową 8×8/8×16 (z ekstrakcji danych gry i stylu *Goldilocks* z C64), renderowaną ostro (`image-rendering: pixelated`) w paletach C64 (`white`, `yellow`, `cyan`, `green`, `blue`, `red`, `muted`).
-  - Logo **WOZZLE** w menu oraz nagłówku renderowane jest z oryginalnych danych bitmapowych intra (`WozzleIntroLogo`).
-- **Oryginalne Intro C64 z 1992 r. (`WozzleIntroOverlay.tsx`, `originalIntroGfx.ts`):**
-  - Zrekonstruowane z oryginalnego pliku `WOZZLE_intro .asm` z dyskietki: pełnoekranowa prezentacja z logo WOZZLE, animowanymi gwiazdkami (sparkle sprites), przewijanym tekstem i oryginalnymi napisami **CP-Verlag / Dark Mights 1992**, dostępna bezpośrednio z ekranu głównego przyciskiem **INTRO**.
-- **Fabryczna tabela wyników (`originalLevels.ts` / `wozzleEngine.ts`):**
-  - Wartości domyślne tabeli **HIGHSCORES** zostały wprost odczytane z oryginalnego pliku `WOZZLE.HSC` z dyskietki (zamiast losowych rekordów) i zapisywane po modyfikacjach w `localStorage` (`wozzle_highscores_v3`).
+## 4. Dźwięk
 
----
+Oryginalny odtwarzacz muzyki i efektów (`$1000–$1bff`, Markus Müller) też jest przetłumaczony na TypeScript.
+Zapisy rejestrów `$d400–$d418` z każdej klatki trafiają do silnika **WebSid (WASM)**, który tylko syntezuje
+dźwięk 6581/8580 w Web Audio. Do wyboru są profile **MOS 6581 R2** (domyślny), **6581 R4** i **8580**.
+**MUSIC** (F1) to muzyka w menu i na ekranie highscores, a **FX** (F3) to dźwięk podczas gry na stole.
+Wyłączenie FX ustawia głośność odtwarzacza `$1511` na 0, tak jak w oryginale.
 
-## 4. Jak przeniesiono mechanikę gry, timer i edytor WOZZEDIT
+W oryginale **nie ma muzyki w czasie gry na stole**: start stołu (`$1fed`) zawsze inicjuje utwór 0
+odtwarzacza (`ldx #$00 / jsr $1500`), który jest pusty i służy tylko do efektów dźwiękowych wyzwalanych
+przez stół (`$150e`/`$150f`). Głośność zależy wyłącznie od przełącznika FX (`lda $b30d / bne`), a MUSIC
+działa tylko w menu i na ekranie highscores. Port robi dokładnie to samo; zgodność zapisów SID na stole
+z oryginałem sprawdzono offline (ta sama głośność i te same efekty klatka po klatce).
 
-### Mechanika rozgrywki (1:1 z kodu 6502 `$08AD–$198F`)
-- **Struktura etapów (`originalLevels.ts`):**
-  - **100 ręcznie zaprojektowanych poziomów** z `$4000–$58FF` (`WOZZLE.LEV`, 64 bajty na planszę 8×8).
-  - **19 rund bonusowych** z `$1CC2–$1D0D` pojawiających się po każdych 5 zwykłych poziomach — łącznie **119 etapów** zgodnych z tabelą `$1BCE`.
-  - **21 oryginalnych kodów dostępu** (20 kodów etapowych co 5 poziomów + tajny kod **`WOZZEDIT`** uruchamiający edytor).
-- **Reguła obrotu (`wozzleEngine.ts`, odpowiednik `$1121–$11C6`):**
-  - Każdy kafelek koduje 4-bitową maskę ramion: `UP (1)`, `RIGHT (2)`, `DOWN (4)`, `LEFT (8)`.
-  - Akcja *Fire* (kliknięcie / Spacja / Enter) na niepustym kafelku:
-    1. Sprawdza, w których kierunkach wystają jego ramiona **przed obrotem** — każdy niepusty sąsiad połączony tym kierunkiem obraca się o **90° w prawo (CW)**.
-    2. Sam wybrany kafelek obraca się o **90° w lewo (CCW)**.
-- **Warunek wygranej i plansza docelowa:**
-  - **Poziom zwykły:** prawa plansza pokazuje **poziome odbicie lustrzane** (z odpowiednim odbiciem bitów `LEFT ↔ RIGHT`) rozwiązania (`buildMirroredTarget`). Po dopasowaniu wszystkich 64 pól uruchamiany jest tryb zliczania pozostałego czasu na punkty (`draining`), a pasek spływa w tempie 1 ramki PAL (20 ms) na punkt (`$0FFF–$1024`).
-  - **Runda bonusowa:** prawa plansza wyświetla wzorzec **2×2** na środku (`$0D8C`). Każde ułożenie tego wzorca 2×2 w dowolnym miejscu na lewej planszy usuwa te 4 kafelki i przyznaje **`+1` życie** (wraz z animacją błysku).
-- **Zegar gry (audyt 6502 vs TypeScript):**
-  - W oryginale C64 pętla główna (`$08AD–$08C2`) synchronizuje się z IRQ rastrowym dwukrotnie na iterację (`25 Hz`), a preskaler `$0FEE` wynosi **`15`** dla poziomów zwykłych (`30` ramek PAL = **`0,600 s`** na 1 piksel z `248` widocznych kroków + 1 pusty interwał = **`149,4 s`**) oraz **`1`** dla bonusu (`2` ramki PAL = `0,040 s` na piksel; z pustym interwałem = **`9,96 s`**).
-  - W porcie `WozzleScene.ts` użyto stałego kroku akumulatora **`20 ms` (`50,00 Hz` PAL)** niezależnego od odświeżania monitora (60/120/144 Hz) i niezależnego od limitu 30 FPS renderera Phaser.
-- **Animowany start i pusty interwał timera:**
-  - `OPTIONS → ANIMATE SHUFFLE` (domyślnie ON, ustawienie zapisywane) włącza **256 ramek PAL = 5,12 s** tasowania przed każdym startem/restartem poziomu i bonusu, także w Test Play. W bonusie tasowanie zaczyna się po zamknięciu `BONUSROUND`. Menu nie tasuje plansz; powrót do menu zachowuje ostatni układ. Ustawienia v3 są migrowane do v4 z włączoną animacją; późniejsze wyłączenie opcji jest respektowane.
-  - C64 i HD używają tego samego generatora i zegara: 256 losowań obracających wyłącznie sąsiadów wskazanego kafelka (jak `$0F27 → $1174`), zgrupowanych po 8 na płynny krok animacji co 160 ms; bez automatycznego kasowania wzorów bonusowych. Nieruchoma plansza docelowa, pełny pasek czasu, blokada ruchów. Pauza, OPTIONS i ukrycie karty zatrzymują animację; Infinite Time nie blokuje tasowania. Zmiana opcji obowiązuje od kolejnego startu.
-  - Tasowanie zachowuje oparty na legalnych ruchach FIRE algorytm portu; nie emuluje sprzętowego generatora szumu SID ani sekwencji losowej oryginału. Tryb natychmiastowy i animowany wykonują te same 256 kroków (również w bonusie).
-  - Po 248 ubytkach pasek jest pusty, lecz gra trwa jeszcze cały **249. interwał** (`loc_0F9B`): +0,60 s normalnie, +0,04 s w szybkim bonusie, +0,08 s w wygodnym bonusie. Pełne czasy: **149,40 / 9,96 / 19,92 s**, bez czasu animacji. Pusty interwał nie daje dodatkowego punktu przy zaliczeniu planszy.
-- **Edytor poziomów WOZZEDIT (`EditorToolbar.tsx`, `WozzleScene.ts`, `wozzleEngine.ts`):**
-  - Wybór dowolnego ze 100 poziomów, stawianie i obracanie kafelków, pędzle dla 16 kształtów, schowek kafelka i planszy, czyszczenie oraz Test Play.
-  - **SAVE LVL / F1** nadpisuje aktualnie wybrany slot (np. LVL 007) edytowaną planszą i zapisuje bank w `localStorage` tej przeglądarki. Nie tworzy nowego numeru poziomu i nie pobiera pliku. `*` oznacza niezapisane zmiany. Zmiana poziomu lub wyjście bez SAVE LVL porzuca niezapisany układ; Test Play działa na kopii roboczej, nie nadpisuje slotu ani zapisu w przeglądarce; powrót przywraca edytowany układ i stan gwiazdki.
-  - **EXP .JSON** pobiera `wozzle-levels.json` z kopią banku 100 poziomów, uwzględniając bieżącą edycję wyłącznie w pobieranym pliku. Nie zapisuje slotu ani przeglądarki i nie usuwa gwiazdki; edycję zapisuje tylko **SAVE LVL / F1**. **IMP .JSON** zastępuje cały bank i zapisuje go w przeglądarce. Format: `{ "format": "wozzle-levels", "version": 1, "levels": [...] }`, dokładnie 100 plansz po 64 liczby całkowite `0..15`. Błędny plik nie zmienia plansz. Pliki PRG nie są już obsługiwane.
-  - **RESTORE** (między wyborem poziomu a ROT) przywraca bieżącą planszę ze źródła: ostatnio importowanego JSON-a, a bez importu z C64. Źródło jest przechowywane oddzielnie od edycji i zachowane po przeładowaniu. Przywrócony układ wymaga SAVE LVL, aby nadpisać slot.
-  - **RESET 100 MAPS** wymaga ponownego kliknięcia w ciągu 3,5 s, bez systemowego okna potwierdzenia. Zawsze przywraca oryginalne 100 plansz C64, również po imporcie JSON; resetuje też źródło RESTORE do C64. Przywraca zapisany postęp C64; postęp każdego importowanego banku JSON jest przechowywany oddzielnie.
-  - `Unlock All Levels` jest tymczasowym obejściem blokad: wybór wysokiego poziomu, Timeout i odświeżenie nie zwiększają rzeczywistego limitu odblokowań. Import nie kopiuje postępu C64 do JSON-a ani odwrotnie. Starszego, już nadpisanego limitu nie da się wiarygodnie odtworzyć bez wcześniejszej kopii zapisu.
+Dźwięk jest **domyślnie wyłączony** (SOUND, MUSIC i FX). Włączenie MUSIC albo FX w dowolny sposób (F1/F3
+w menu, karta tytułowa, opcje, przyciski dotykowe) najpierw automatycznie włącza SOUND, więc wybór od razu
+słychać. Naciśnięcie klawisza lub kliknięcie jest gestem, który odblokowuje Web Audio w przeglądarce.
 
+## 5. Grafika i interfejs
 
----
+- `ScreenRenderer` rysuje linia po linii oryginalną bitmapę multicolor stołu, sprite'y (kulka, flippery,
+  cele) i napisy w otwartej dolnej ramce („GET READY PLAYER 1”). Te napisy pochodzą z innego banku pamięci
+  wideo. Stan rejestrów jest zapisywany po każdej procedurze rastrowej, więc podziały ekranu są zachowane.
+- Palety **Pepto**, **Colodore** i **VICE**. Domyślnie obraz bez pustej górnej i bocznych ramek (320×223: ekran gry i dolna ramka z komunikatami stołu, z marginesem 3 linii pod napisami), jak w WOZZLE wypełnia całą wysokość okna; w opcjach można włączyć pełną ramkę PAL 384×272.
+- Shader **CRT raster** z antyaliasingiem, szerokością linii, intensywnością i trybami kolor / B/W / mono.
+- **Płynny ruch sprite'ów**: pozycje kulki i obiektów są ekstrapolowane między klatkami 50 Hz do chwili odświeżenia ekranu — na wyświetlaczach 60/120/144 Hz ruch jest ciągły, bez skoków i bez opóźnienia (obraz pokazuje bieżącą pozycję, nie sprzed klatki). Po odbiciu (zmiana prędkości) pozycja przestaje być ekstrapolowana na jedną klatkę, więc kulka nigdy nie wychodzi poza ścianę.
+- Stoły, menu i highscores zajmują **całą wysokość okna** bez pustej górnej ramki (jak w WOZZLE). Nagłówek jest
+  przezroczysty i unosi się nad ramką; logo jest teraz na karcie ekranu tytułowego.
+- Interfejs używa **oryginalnego fontu menu** gry (`C64BitmapText`).
+- Sekcja **MENU** w opcjach ustawia liczbę graczy (1–4) i stół (1–3).
+- **Przyciski dotykowe** (auto/on/off): na stole LEWY/PRAWY flipper, LAUNCH i NUDGE; w menu F1/F3/F5/F7
+  H i START; w intro i na liście wyników CONTINUE; przy wpisywaniu imienia klawiatura ekranowa.
 
-## 5. Co jest dodatkowego względem oryginału z 1992 r.
+## 6. Sterowanie
 
-1. **Tryb graficzny HD Industrial (4×)** z możliwością przełączania C64 ↔ HD w dowolnym momencie.
-2. **CRT Raster Shader** (Commodore 1084S) z suwakami szerokości rastra (`0.5×–2.5×`) i intensywności (`0–100%`).
-3. **Interakcja myszą i dotykiem:**
-   - Bezpośrednie klikanie/stukanie w kafelki na planszy.
-   - **Podświetlanie po najechaniu kursorem (`hover`)** w trakcie gry — natychmiast przenosi kursor i wyświetla **Neighbor Hints** (turkusowe obwódki sąsiadów, którzy obrócą się po kliknięciu).
-   - Płynne animacje obrotu 90° (`115 ms` tween pokazujący rzeczywisty kierunek CW / CCW).
-   - Ikona **Undo** obok logo w grze cofa po jednym ruchu: tylko układ planszy, bez przywracania czasu, punktów, żyć ani kursora. Działa w zwykłej rozgrywce, bonusie i Test Play, w C64 i HD, bez wymogu Trainera. W bonusie przywraca także kafelki usunięte danym ruchem, ale nie odbiera zdobytego życia. Historia jest czyszczona przy starcie/retry; cofanie jest nieaktywne podczas pauzy, tasowania i po zakończeniu rozgrywki na planszy.
-4. **Wygodne sterowanie i skróty:**
-   - Klawiatura: strzałki / `WASD`, `Spacja`/`Enter` (obrót), **`P`** (pauza z zamrożeniem timera), **`R`** (natychmiastowy restart/ponowne przetasowanie poziomu), `ESC` (powrót do menu).
-   - Opcjonalny ekranowy **C64 D-Pad** dla smartfonów.
-   - Minimalistyczne, **pływające kontrolki z przezroczystym tłem paska** (w grze: Pauza, Retry, Fullscreen, Opcje; poza grą: Fullscreen i Opcje).
-5. **Pełnoekranowa responsywność:**
-   - **Desktop i mobile/tablet landscape:** okno gry zajmuje **100% wysokości ekranu**.
-   - **Mobile portrait:** dwie jednakowe, kwadratowe plansze są ułożone pionowo; HUD zachowuje proporcje 320×40. Cały układ mieści się w dostępnej przestrzeni, bez rozciągania i niezależnego skalowania plansz. Pasek edytora rezerwuje swoją rzeczywistą wysokość.
-6. **Opcje jakości życia i Trainer:**
-   - **Lock Blue-Violet** — blokada klasycznej niebiesko-fioletowej palety C64 na wszystkich 100 poziomach.
-   - **Authentic vs Comfortable Bonus Speed** — wybór między oryginalnym tempem bonusu (~10 s) a wygodnym (~20 s).
-   - **Laxity/Rainbowman Trainer (+2):** `Infinite Lives` oraz `Infinite Time`.
-   - **Zapisywanie postępu i rekordów** (odblokowane poziomy, nazwa gracza, Highscores, edytowane plansze) w `localStorage`.
-7. **Dwie gotowe dystrybucje offline:**
-   - **PWA (`dist-pwa/`)** z Service Workerem, auto-aktualizacją wersji i instalacją na ekranie głównym (iOS / Android / Desktop).
-   - **Singlefile HTML (`dist/index.html`)** — cała gra, WASM, SID i grafiki spakowane w jeden samowystarczalny plik ~1,7 MB.
-
----
-
-## 6. Co można jeszcze dodać (pomysły rozwoju / roadmapa)
-
-- **Osobna ścieżka dźwiękowa dla trybu HD (MP3 / OGG lub drugi SID):**
-  - Automatyczne przełączanie muzyki między oryginalnym `Wozzle.sid` (w trybie C64) a nowoczesnym remiksem/aranżacją w formacie **MP3/OGG/Opus** (albo alternatywnym plikiem **SID** / aranżacją multi-SID) w trybie **HD Industrial**, z możliwością niezależnego wyboru ścieżki w `OPTIONS` (np. *Auto / Original 6581 SID / HD Soundtrack*).
-- **Wsparcie dla fizycznych gamepadów (Gamepad API):**
-  - Gra padem Xbox / PlayStation / USB-Competition Pro (D-Pad/gałka + przycisk A/Cross jako Fire, Start jako Pauza).
-- **Dzielenie się własnymi poziomami WOZZEDIT:**
-  - Eksport/import pojedynczej planszy jako krótki link URL (zakodowane 64 kafelki w base64/hash) lub kod QR, plus pakiety poziomów społeczności (`.json`).
-- **Licznik ruchów i ranking czasowy:**
-  - Rekordy najlepszego czasu na każdym ze 100 poziomów.
-- **Ułatwienia dostępności:**
-  - Tryb wysokiego kontrastu / palety przyjazne daltonistom (rozróżnianie kafelków dodatkowymi znacznikami kształtów) oraz opcjonalne wyłączenie błysków w bonusie.
-- **Integracja z bazą rekordów / wyzwaniami:**
-  - Opcjonalna codzienna plansza (*Daily Wozzle*) z deterministycznym seedem tasowania i porównaniem czasu/liczby ruchów.
-
----
+| Akcja | Klawiatura | Oryginał C64 |
+|---|---|---|
+| Lewy flipper | Lewy Shift, Z, ← | Lewy SHIFT |
+| Prawy flipper | Prawy Shift, /, → | Prawy SHIFT |
+| Wystrzelenie kulki | F1 / F3 / F5 / F7, ↑ | F1/F3/F5/F7 |
+| Szturchnięcie stołu | Spacja, ↓ | SPACE |
+| Powrót do menu | Esc (przycisk MENU) | RESTORE |
+| Menu | F1 muzyka, F3 dźwięk na stole (FX), F5 gracze 1–4, F7 stół 1–3, Spacja start | |
+| Menu: intro / highscores | I / H | — / H |
+| Zamknięcie intro / listy wyników | Spacja, Esc (intro także Enter) | SPACE |
+| Imię w highscores | litery, cyfry, Backspace, Enter | klawiatura C64, DEL, RETURN |
+| Pauza / Opcje | F9 / F10 (albo przyciski w nagłówku) | |
 
 ## 7. Uruchamianie, budowanie i wdrażanie
 
@@ -216,13 +204,19 @@ npm install
 npm run dev
 ```
 
-### Kontrola typów i budowanie produkcyjne
+### Testy, kontrola typów i budowanie produkcyjne
 ```bash
-# Testy timera i tasowania (bez renderera)
+# Testy: silnik natywny (3 stoły, natychmiastowe wejście, trainery, intro, menu, highscores i imię,
+# renderer, tłumacz),
+# WebSid WASM, UI, CRT, PWA, portale
 npm test
 
 # Sprawdzenie TypeScript
-npx tsc --noEmit
+npx tsc --noEmit -p .
+
+# Odtworzenie danych i wygenerowanej logiki z asm/ (wymaga python3) oraz ikon
+npm run data
+npm run generate:icons
 
 # 1. Jednoplikowy build HTML (dist/index.html — działa nawet lokalnie offline)
 npm run build
@@ -249,7 +243,7 @@ npm run build:all
 ```
 
 Każdy portal otrzymuje `dist-portals/<portal>/index.html` i osobne pliki JS/CSS w `assets/`,
-plus gotowy `dist-portals/wozzle-<portal>.zip` z `index.html` w korzeniu. Ścieżki zasobów są
+plus gotowy `dist-portals/mechanicus-<portal>.zip` z `index.html` w korzeniu. Ścieżki zasobów są
 względne (`./assets/`), więc paczki działają w podkatalogach i osadzeniu iframe. Nie zawierają
 Service Workera. Zwykłe `npm run build` nadal tworzy samowystarczalny singlefile w `dist/`.
 
@@ -259,19 +253,16 @@ Service Workera. Zwykłe `npm run build` nadal tworzy samowystarczalny singlefil
 - **itch.io:** samodzielna paczka HTML5 bez SDK; projekt „HTML / played in the browser”.
 - **Gryfek:** standardowa paczka HTML5 bez SDK; szczegółowe wymagania integracji należy potwierdzić z portalem.
 
-Adaptery WOZZLE uwzględniają menu, pauzę, OPTIONS, INTRO i ukrycie karty. Brak SDK poza
-portalem nie blokuje gry. SDK są pobierane dopiero przy uruchomieniu paczki na portalu,
-nie podczas budowania. Same paczki nie gwarantują akceptacji publikacji; reklamy, konta,
-cloud save oraz inne wymagania wydawcy nie są częścią tej integracji.
+Aplikacja publikuje bieżącą scenę jako `<html data-scene>` i zdarzenie `mechanicus:scene`:
+`GameScene` w czasie gry na stole, `TitleScene` w menu, `ScoresScene` na ekranie końca gry,
+`PausedScene` przy pauzie i otwartych opcjach. Aktualizacja PWA przeładowuje
+aplikację tylko w `TitleScene`. Adaptery portali raportują na tej podstawie start i stop rozgrywki.
+Brak SDK poza portalem nie blokuje gry.
 
 ### Metadane i grafiki publikacji
 
-Adres kanoniczny i adresy OG/X: `https://loleus.github.io/woozle/`.
-Autor portu: **LUKAMI — loleus@gmail.com**. Przesłany screenshot jest zachowany jako
-`public/screen.jpg` (1920×1080), kopiowany przy buildzie i wskazany w Open Graph,
-karcie X `summary_large_image` oraz manifeście PWA. Instagram nie ma osobnego standardu
-metatagów kart WWW — dostępny jest ten sam screenshot do publikacji i metadane OG.
-
-Ikony favicon, Apple i PWA pochodzą z oryginalnego logo WOZZLE, złożonego w dwie linie
-na kwadratowym tle. Wariant maskable ma bezpieczny margines. Są w `public/icons/`;
-można je odtworzyć przez `npm run generate:icons`. Build PWA używa tego samego generatora.
+Adres kanoniczny i adresy OG/X: `https://loleus.github.io/mechanicus/`.
+Autor portu: **LUKAMI — loleus@gmail.com**. `public/screen.jpg` (1920×1080) to menu i pierwszy stół
+z oryginalną grafiką. Plik jest wskazany w Open Graph, karcie X `summary_large_image` i manifeście PWA.
+Ikony favicon, Apple i PWA zawierają oryginalne logo z menu gry złożone w dwie linie („MECHA” / „NICUS”).
+Odtwarza je `npm run generate:icons`.

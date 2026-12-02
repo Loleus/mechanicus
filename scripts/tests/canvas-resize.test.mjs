@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 const exports = {};
-new Function('exports', ts.transpileModule(fs.readFileSync('src/wozzle/phaser/canvasResize.ts', 'utf8'), {
+new Function('exports', ts.transpileModule(fs.readFileSync('src/mechanicus/phaser/canvasResize.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText)(exports);
 

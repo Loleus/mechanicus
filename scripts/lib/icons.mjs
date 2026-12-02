@@ -1,48 +1,56 @@
-/* Deterministic icons from the original WOZZLE logo pixels, no external assets. */
+/* Deterministic icons from the ORIGINAL Mechanicus menu logo pixels (captured from the original
+   C64 by tools/build-logo.mjs), no external assets. */
 import zlib from 'node:zlib';
 import fs from 'node:fs';
-import ts from 'typescript';
 
-const source = fs.readFileSync(new URL('../../src/wozzle/data/originalIntroGfx.ts', import.meta.url), 'utf8');
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-}).outputText;
-const data = {};
-new Function('exports', compiled)(data);
-const { WOZZLE_LOGO_MAP: map, WOZZLE_LOGO_CHARSET: charset,
-  WOZZLE_LOGO_COLORS: colors, WOZZLE_LOGO_COLS: cols } = data;
-const rgb = colors.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+const logo = JSON.parse(fs.readFileSync(new URL('./mechanicus-logo.json', import.meta.url), 'utf8'));
+const pixels = zlib.inflateRawSync(Buffer.from(logo.pixels, 'base64'));
+const rgb = logo.palette.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+const BG = [5, 7, 13];
+const W = logo.width;
+const H = logo.height;
+const SPLIT = logo.split; // "MECHA" | "NICUS" (x = 211 in the PAL frame)
+const GAP = 6;
+const LINE2 = W - SPLIT;
+const BOX_W = Math.max(SPLIT, LINE2);
+const BOX_H = H * 2 + GAP;
 
 function logoPixel(x, y) {
-  const tile = map[Math.floor(y / 8) * cols + Math.floor(x / 8)];
-  const byte = charset[tile * 8 + y % 8];
-  const bits = (byte >> (6 - Math.floor((x % 8) / 2) * 2)) & 3;
-  return bits ? rgb[bits - 1] : [5, 7, 13];
+  const c = pixels[y * W + x];
+  return c === 0 ? BG : rgb[c];
+}
+
+/** Two stacked lines of the real logo, centred, inside a square. */
+function stackedPixel(lx, ly) {
+  if (ly < H) {
+    const x = lx - Math.floor((BOX_W - SPLIT) / 2);
+    return x >= 0 && x < SPLIT ? logoPixel(x, ly) : BG;
+  }
+  if (ly >= H + GAP) {
+    const x = lx - Math.floor((BOX_W - LINE2) / 2);
+    return x >= 0 && x < LINE2 ? logoPixel(SPLIT + x, ly - H - GAP) : BG;
+  }
+  return BG;
 }
 
 function rasterizeLogo(size, maskable) {
-  const pixels = Buffer.alloc(size * size * 4);
-  // Stack the two halves of the actual logo for a readable square app icon.
+  const out = Buffer.alloc(size * size * 4);
   // Keep all artwork inside the maskable icon's central safe zone.
-  const width = size * (maskable ? 0.66 : 0.88);
-  const scale = width / 148;
-  const height = 120 * scale;
+  const width = size * (maskable ? 0.66 : 0.9);
+  const scale = width / BOX_W;
+  const height = BOX_H * scale;
   const left = (size - width) / 2;
   const top = (size - height) / 2;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let color = [5, 7, 13];
+      let color = BG;
       const lx = Math.floor((x - left) / scale);
       const ly = Math.floor((y - top) / scale);
-      if (lx >= 0 && lx < 148 && ly >= 0 && ly < 120) {
-        if (ly < 56) color = logoPixel(lx, ly);
-        else if (ly >= 64) color = logoPixel(lx + 148, ly - 64);
-      }
-      const offset = (y * size + x) * 4;
-      pixels.set([...color, 255], offset);
+      if (lx >= 0 && lx < BOX_W && ly >= 0 && ly < BOX_H) color = stackedPixel(lx, ly);
+      out.set([...color, 255], (y * size + x) * 4);
     }
   }
-  return pixels;
+  return out;
 }
 
 export function iconSvg() {

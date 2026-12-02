@@ -6,7 +6,7 @@
 
    Wyniki:  dist-pwa/                       folder PWA do wystawienia pod HTTPS
             dist-portals/<portal>/          folder gry dla portalu
-            dist-portals/wozzle-<portal>.zip   archiwum do wgrania (index.html w korzeniu)
+            dist-portals/mechanicus-<portal>.zip   archiwum do wgrania (index.html w korzeniu)
    Katalog dist/ (build jednoplikowy) pozostaje nietknięty. */
 import { zipSync } from 'fflate';
 import { spawnSync } from 'node:child_process';

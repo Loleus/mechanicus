@@ -5,12 +5,12 @@ import { iconPng } from '../lib/icons.mjs';
 
 const root = new URL('../../', import.meta.url);
 
-test('social metadata uses the canonical woozle deployment and supplied screenshot', async () => {
+test('social metadata uses the canonical mechanicus deployment and supplied screenshot', async () => {
   const html = await fs.readFile(new URL('index.html', root), 'utf8');
   assert.match(html, /name="author" content="LUKAMI \(loleus@gmail.com\)"/);
-  assert.match(html, /rel="canonical" href="https:\/\/loleus.github.io\/woozle\/"/);
+  assert.match(html, /rel="canonical" href="https:\/\/loleus.github.io\/mechanicus\/"/);
   for (const key of ['og:image', 'twitter:image']) {
-    assert.ok(html.includes(`${key}" content="https://loleus.github.io/woozle/screen.jpg"`));
+    assert.ok(html.includes(`${key}" content="https://loleus.github.io/mechanicus/screen.jpg"`));
   }
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   const screenshot = await fs.readFile(new URL('public/screen.jpg', root));

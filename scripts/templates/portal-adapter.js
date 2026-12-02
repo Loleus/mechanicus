@@ -1,6 +1,6 @@
 /* Adapter portalu — szablon wypełniany przez scripts/build.mjs.
 
-   Łączy cykl życia gry (sygnał `wozzle:scene` z aplikacji WOZZLE) z SDK portalu:
+   Łączy cykl życia gry (sygnał `mechanicus:scene` z aplikacji MECHANICUS) z SDK portalu:
    - pierwsze osiągnięcie menu → „gra załadowana" (raz),
    - scena rozgrywki → „gra się toczy", każda inna scena → „gra wstrzymana".
    Zdarzenia są wysyłane tylko przy zmianie stanu (portale odrzucają podwójne start/start i stop/stop).
@@ -102,7 +102,7 @@
     }
   }
 
-  window.addEventListener('wozzle:scene', function (event) {
+  window.addEventListener('mechanicus:scene', function (event) {
     scene = (event && event.detail) || document.documentElement.dataset.scene || '';
     sync();
   });

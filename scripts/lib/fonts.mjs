@@ -99,7 +99,7 @@ export async function localizeFonts(html, outDir, { root, refresh = false }) {
   const cssUrl = findGoogleFontsUrl(html);
   if (!cssUrl) return html;
 
-  const cacheDir = path.join(root, 'node_modules', '.cache', 'wozzle-fonts', sha(cssUrl));
+  const cacheDir = path.join(root, 'node_modules', '.cache', 'mechanicus-fonts', sha(cssUrl));
   const { css, files } = await loadFonts(cssUrl, cacheDir, refresh);
 
   const fontsDir = path.join(outDir, 'fonts');

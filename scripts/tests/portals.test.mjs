@@ -10,7 +10,7 @@ test('all five multifile portals have distinct folders and root ZIP packages', (
   assert.deepEqual(PORTALS, ['yandex', 'itch', 'crazygames', 'poki', 'gryfek']);
   assert.deepEqual(GROUPS.portals, PORTALS);
   assert.equal(new Set(PORTALS.map((p) => TARGETS[p].outDir)).size, 5);
-  for (const name of PORTALS) assert.equal(TARGETS[name].zip, `dist-portals/wozzle-${name}.zip`);
+  for (const name of PORTALS) assert.equal(TARGETS[name].zip, `dist-portals/mechanicus-${name}.zip`);
   assert.equal(TARGETS.gryfek.sdkSrc, null);
 });
 
@@ -35,7 +35,7 @@ for (const portal of ['yandex', 'crazygames', 'poki']) {
     } } };
     vm.runInNewContext(template.replace("'__PORTAL__'", JSON.stringify(portal)), context);
     await new Promise((resolve) => setImmediate(resolve));
-    const emit = (detail) => listeners.get('wozzle:scene')({ detail });
+    const emit = (detail) => listeners.get('mechanicus:scene')({ detail });
     emit('GameScene');
     emit('GameScene');
     emit('PausedScene');
