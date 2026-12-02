@@ -59,6 +59,11 @@ export class ScreenRenderer {
   /** Sprite DMA state per sprite: current row (0..20) or -1 when idle; Y-expansion toggle. */
   private readonly sprRow = new Int8Array(8);
   private readonly sprExp = new Uint8Array(8);
+  /** Sub-frame sprite positions (extrapolated per band) + band->prev-band maps. Grown on demand. */
+  private extX = new Int16Array(64);
+  private extY = new Int16Array(64);
+  private prevMatch = new Int32Array(64);
+  private prev2Match = new Int32Array(64);
 
   setPalette(name: PaletteName): void {
     this.palette = paletteRgba(name);
@@ -70,7 +75,11 @@ export class ScreenRenderer {
    * @param bands    display state per raster band; bands[0] applies from the top of the frame
    * @param offsets  optional per-sprite sub-frame displacement (motion interpolation)
    */
-  render(mem: Uint8Array, colorRam: Uint8Array, bands: readonly DisplayBand[], offsets?: readonly (SpriteOffset | null)[]): void {
+  render(
+    mem: Uint8Array, colorRam: Uint8Array, bands: readonly DisplayBand[], offsets?: readonly (SpriteOffset | null)[],
+    interp?: { alpha: number; prev: readonly DisplayBand[]; prev2: readonly DisplayBand[] },
+  ): void {
+    const ext = this.prepareInterp(bands, interp);
     let bi = 0;
     let vcBase = 0, rc = 0, display = 0, vBorder = 1;
     const sprRow = this.sprRow, sprExp = this.sprExp;
@@ -101,9 +110,10 @@ export class ScreenRenderer {
       // the highscore starfield reuses two sprites every 21 lines this way).
       for (let s = 0; s < 8; s++) {
         if (!((v[0x15] >> s) & 1)) { sprRow[s] = -1; continue; }
-        if (sprRow[s] < 0 && v[1 + s * 2] === ((L - 1) & 0xff)) { sprRow[s] = 0; sprExp[s] = 0; }
+        const ey = ext ? ext[bi * 8 + s] : v[1 + s * 2];
+        if (sprRow[s] < 0 && ey === ((L - 1) & 0xff)) { sprRow[s] = 0; sprExp[s] = 0; }
       }
-      if (L >= FIRST_LINE) this.renderLine(mem, colorRam, b, L - FIRST_LINE, vc, prc, disp, !vBorder, offsets);
+      if (L >= FIRST_LINE) this.renderLine(mem, colorRam, b, bi, L - FIRST_LINE, vc, prc, disp, !vBorder, offsets, ext);
       for (let s = 0; s < 8; s++) {
         if (sprRow[s] < 0) continue;
         if ((v[0x17] >> s) & 1) { sprExp[s] ^= 1; if (sprExp[s]) continue; }
@@ -113,8 +123,9 @@ export class ScreenRenderer {
   }
 
   private renderLine(
-    mem: Uint8Array, colorRam: Uint8Array, b: DisplayBand, y: number,
+    mem: Uint8Array, colorRam: Uint8Array, b: DisplayBand, bi: number, y: number,
     vc: number, rc: number, display: number, inY: boolean, offsets?: readonly (SpriteOffset | null)[],
+    ext?: Int16Array | null,
   ): void {
     const v = b.vic;
     const pal = this.palette;
@@ -197,13 +208,68 @@ export class ScreenRenderer {
     for (let cx = 32; cx < 32 + xs; cx++) {
       lineCol[cx] = b0; fg[cx] = 0;
     }
-    this.drawSprites(b, vicRead, fg, offsets);
+    this.drawSprites(b, bi, vicRead, fg, offsets, ext);
     const left = csel ? 32 : 39, right = csel ? 352 : 343;
     for (let cx = 0; cx < W; cx++) out[row + cx] = (cx < left || cx >= right) ? border : lineCol[cx];
   }
 
+  /**
+   * Extrapolates each band's sprite registers to the display moment (no lag: the picture shows
+   * where the objects are between two 50 Hz steps). A band is extrapolated only while its
+   * per-frame velocity is unchanged (a bounce makes it unstable -> the crisp current position),
+   * so fast objects never poke through walls and multiplexed bands (starfield) glide smoothly.
+   * Returns the Int16Array of per-band Y positions, or null when there is nothing to interpolate.
+   */
+  private prepareInterp(
+    bands: readonly DisplayBand[],
+    interp?: { alpha: number; prev: readonly DisplayBand[]; prev2: readonly DisplayBand[] },
+  ): Int16Array | null {
+    if (!interp || interp.alpha <= 0 || bands.length === 0 || interp.prev.length === 0 || interp.prev2.length === 0) return null;
+    const n = bands.length * 8;
+    if (this.extX.length < n) {
+      this.extX = new Int16Array(n);
+      this.extY = new Int16Array(n);
+      this.prevMatch = new Int32Array(bands.length);
+      this.prev2Match = new Int32Array(bands.length);
+    }
+    // The band active at a line in an earlier frame = the greatest band line <= that line.
+    const matchLine = (arr: readonly DisplayBand[], line: number): number => {
+      let best = 0;
+      for (let i = 0; i < arr.length; i++) { if (arr[i].line <= line) best = i; else break; }
+      return best;
+    };
+    const a = interp.alpha;
+    for (let bi = 0; bi < bands.length; bi++) {
+      const pm = matchLine(interp.prev, bands[bi].line);
+      const p2m = matchLine(interp.prev2, bands[bi].line);
+      this.prevMatch[bi] = pm;
+      this.prev2Match[bi] = p2m;
+      const v = bands[bi].vic;
+      const pv = interp.prev[pm].vic;
+      const pv2 = interp.prev2[p2m].vic;
+      for (let s = 0; s < 8; s++) {
+        const cx = v[s * 2] | (((v[0x10] >> s) & 1) << 8), cy = v[1 + s * 2];
+        const px = pv[s * 2] | (((pv[0x10] >> s) & 1) << 8), py = pv[1 + s * 2];
+        const qx = pv2[s * 2] | (((pv2[0x10] >> s) & 1) << 8), qy = pv2[1 + s * 2];
+        const vx = cx - px, vy = cy - py;
+        let ex = cx, ey = cy;
+        // Stable velocity (<=1 px/frame of change): extrapolate; otherwise hold the step position.
+        if (Math.abs(vx - (px - qx)) <= 1 && Math.abs(vy - (py - qy)) <= 1 && (vx !== 0 || vy !== 0)) {
+          ex = Math.round(cx + vx * a);
+          ey = cy + Math.round(vy * a);
+          if (ex < 0 || ex > 511) ex = cx;
+          if (ey < 0 || ey > 255) ey = cy;
+        }
+        this.extX[bi * 8 + s] = ex;
+        this.extY[bi * 8 + s] = ey;
+      }
+    }
+    return this.extY.subarray(0, n);
+  }
+
   private drawSprites(
-    b: DisplayBand, vicRead: (addr: number) => number, fg: Uint8Array, offsets?: readonly (SpriteOffset | null)[],
+    b: DisplayBand, bi: number, vicRead: (addr: number) => number, fg: Uint8Array,
+    offsets?: readonly (SpriteOffset | null)[], ext?: Int16Array | null,
   ): void {
     const v = b.vic;
     const pal = this.palette;
@@ -223,7 +289,8 @@ export class ScreenRenderer {
         const off = offsets?.[s];
         const dy = this.sprRow[s];
         if (dy < 0) continue;
-        const sx = Math.round((v[s * 2] | (((v[0x10] >> s) & 1) << 8)) + (off ? off.dx : 0));
+        const rawX = ext ? ext[bi * 8 + s] : (v[s * 2] | (((v[0x10] >> s) & 1) << 8));
+        const sx = Math.round(rawX + (off ? off.dx : 0));
         const xexp = (v[0x1d] >> s) & 1;
         const mc = (v[0x1c] >> s) & 1;
         const ptr = b.ptrs[s] * 64;

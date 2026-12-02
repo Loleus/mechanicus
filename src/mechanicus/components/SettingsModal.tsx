@@ -148,7 +148,6 @@ export function SettingsModal({ snapshot, onClose }: SettingsModalProps) {
               />
             </div>
             <ToggleRow label="FULL PAL BORDER" checked={settings.fullBorder} onChange={(fullBorder) => update({ fullBorder })} />
-            <ToggleRow label="SMOOTH MOTION" checked={settings.smoothMotion} palette="blue" onChange={(smoothMotion) => update({ smoothMotion })} />
             <ToggleRow label="CRT RASTER SHADER" checked={settings.crtEnabled} palette="blue" onChange={(crtEnabled) => update({ crtEnabled })} />
             {settings.crtEnabled && (
               <div className="space-y-2 border-t border-slate-800/80 pt-1.5">

@@ -7,6 +7,7 @@ import { sidAudio } from '../audio/sidAudio';
 import { CrtOverlay } from '../graphics/crtShader';
 import { PAL_FPS, SCREEN_H, SCREEN_W, ScreenRenderer } from '../graphics/screenRenderer';
 import type { C64Key } from '../input/c64Keys';
+import type { DisplayBand } from '../logic/hardware';
 import { mapKeyboardCode, mapSpecialCode } from '../input/keyboardMap';
 import { MechanicusEngine } from '../logic/mechanicusEngine';
 import { loadSettings, saveSettings, type MechanicusSettings } from '../settings';
@@ -24,11 +25,12 @@ export class MechanicusScene extends Phaser.Scene {
   private settings: MechanicusSettings = loadSettings();
   private texture!: Phaser.Textures.CanvasTexture;
   private imageData!: ImageData;
-  /** SMOOTH MOTION: byte view of the renderer's frame plus the previous 50 Hz frame; every
-   * display refresh crossfades them by the time since the last logic step (no input lag). */
-  private frameView!: Uint8Array;
-  private blendPrev: Uint8ClampedArray | null = null;
-  private blendReady = false;
+  /** Sub-frame sprite interpolation: band history of the last three logic steps plus the time
+   * since the last step, so unstepped display ticks re-render objects at their in-between
+   * positions (crisp, no lag, no ghosting — unlike frame blending). */
+  private prevBands: readonly DisplayBand[] | null = null;
+  private prev2Bands: readonly DisplayBand[] | null = null;
+  private spriteMotion = false;
   private msSinceStep = 0;
   private screen!: Phaser.GameObjects.Image;
   private crtOverlay: CrtOverlay | null = null;
@@ -83,7 +85,6 @@ export class MechanicusScene extends Phaser.Scene {
 
     this.texture = this.textures.createCanvas(TEXTURE_KEY, SCREEN_W, SCREEN_H)!;
     this.imageData = this.texture.context.createImageData(SCREEN_W, SCREEN_H);
-    this.frameView = new Uint8Array(this.screenRenderer.frame.buffer);
     this.screen = this.add.image(0, 0, TEXTURE_KEY).setOrigin(0, 0);
     this.cameras.main.setBackgroundColor('#000000');
 
@@ -161,6 +162,9 @@ export class MechanicusScene extends Phaser.Scene {
     let frames = 0;
     while (this.accumulator >= FRAME_MS && frames < MAX_CATCHUP_FRAMES) {
       this.accumulator -= FRAME_MS;
+      // The current bands become the history the next render extrapolates from.
+      this.prev2Bands = this.prevBands;
+      this.prevBands = this.engine.bands;
       sidAudio.pushFrame(this.engine.step());
       frames++;
       this.afterFrame();
@@ -169,14 +173,35 @@ export class MechanicusScene extends Phaser.Scene {
     if (frames === MAX_CATCHUP_FRAMES) this.accumulator = Math.min(this.accumulator, FRAME_MS);
     if (frames > 0) {
       this.msSinceStep = 0;
+      this.updateSpriteMotion();
       this.frameDirty = true;
-      this.uploadFrame(); // shows the frame (crossfade starts at alpha 0)
+      this.uploadFrame();
       this.emitState(false);
-    } else {
-      // No logic step: keep the crossfade moving on every display refresh.
+    } else if (this.spriteMotion) {
+      // No logic step, but objects are moving: show their in-between positions right away.
       this.msSinceStep += delta;
-      this.showSmoothFrame();
+      this.frameDirty = true;
+      this.uploadFrame();
+    } else {
+      this.msSinceStep += delta;
     }
+  }
+
+  /** True when any sprite register changed since the previous logic step (worth re-rendering). */
+  private updateSpriteMotion(): void {
+    const a = this.prevBands, b = this.engine.bands;
+    if (!a || !b) { this.spriteMotion = true; return; }
+    const sig = (bands: readonly DisplayBand[]): number[] => {
+      const out: number[] = [];
+      for (const bd of bands) {
+        const v = bd.vic;
+        out.push(bd.line, v[0x15], v[0x10]);
+        for (let s = 0; s < 8; s++) out.push(v[s * 2], v[1 + s * 2]);
+      }
+      return out;
+    };
+    const sa = sig(a), sb = sig(b);
+    this.spriteMotion = sa.length !== sb.length || sa.some((x, i) => x !== sb[i]);
   }
 
   /**
@@ -205,39 +230,12 @@ export class MechanicusScene extends Phaser.Scene {
     if (!this.frameDirty) return;
     this.frameDirty = false;
     const e = this.engine;
-    // SMOOTH MOTION: the frame about to be replaced becomes the first crossfade partner.
-    if (this.blendReady) {
-      if (!this.blendPrev) this.blendPrev = new Uint8ClampedArray(this.frameView.length);
-      this.blendPrev.set(this.frameView);
-    }
-    this.screenRenderer.render(e.screenMem, e.colorRam, e.bands);
-    this.blendReady = true;
-    this.showSmoothFrame();
-  }
-
-  /**
-   * Crossfades the two latest 50 Hz frames on every display refresh: slow motion (the highscore
-   * starfield, the intro's FLD slide, the ball) glides instead of stepping on 60/120 Hz screens.
-   * Game logic and input stay untouched — only the presented picture is interpolated.
-   */
-  private showSmoothFrame(): void {
-    if (!this.blendReady) return;
-    const a = this.settings.smoothMotion
-      ? Math.max(0, Math.min(1, this.msSinceStep / FRAME_MS))
-      : 1;
-    const dst = this.imageData.data;
-    const prev = this.blendPrev;
-    if (!prev || a >= 1) {
-      dst.set(this.frameView);
-    } else if (a <= 0) {
-      dst.set(prev);
-    } else {
-      for (let i = 0; i < dst.length; i++) {
-        const p = prev[i];
-        const c = this.frameView[i];
-        dst[i] = p === c ? c : p + (c - p) * a;
-      }
-    }
+    const alpha = Math.max(0, Math.min(1, this.msSinceStep / FRAME_MS));
+    const interp = this.prevBands && this.prev2Bands && this.spriteMotion
+      ? { alpha, prev: this.prevBands, prev2: this.prev2Bands }
+      : undefined;
+    this.screenRenderer.render(e.screenMem, e.colorRam, e.bands, undefined, interp);
+    new Uint32Array(this.imageData.data.buffer).set(this.screenRenderer.frame);
     this.texture.context.putImageData(this.imageData, 0, 0);
     this.texture.refresh();
   }
