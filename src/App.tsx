@@ -8,6 +8,9 @@ import { TitleCard, type TitleCardDock } from './mechanicus/components/TitleCard
 import { TouchControls } from './mechanicus/components/TouchControls';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } from './mechanicus/phaser/screenLayout';
 
+/** Last line of the original title menu text — the bottom strip lives under it. */
+const MENU_BOTTOM_ROW = 232;
+
 interface FullscreenDocument extends Document {
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => Promise<void> | void;
@@ -205,6 +208,13 @@ export function App() {
     } else if (below >= 210) {
       titleDock = 'below';
       titleStyle = { left: 0, right: 0, top: lay.y + lay.height, bottom: touchH };
+    } else {
+      // Bottom strip: centre it in the band between the last menu line and the bottom of the
+      // screen, so the gaps above and below the bar are always equal. Falls back to bottom
+      // anchoring when the band is too short for the proportional bar.
+      const bandTop = lay.y + (MENU_BOTTOM_ROW - src.cropY) * lay.scale;
+      const bandH = viewH - touchH - bandTop;
+      if (bandH >= 19 * lay.scale + 8) titleStyle = { top: bandTop, bottom: touchH };
     }
   }
   const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;

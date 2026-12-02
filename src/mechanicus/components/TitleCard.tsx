@@ -7,7 +7,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import logoUrl from '../assets/mechanicus-logo.png';
 import { sidAudio } from '../audio/sidAudio';
 import { mechanicusBridge, type MechanicusSnapshot } from '../phaser/MechanicusBridge';
-import { C64BitmapText } from './C64BitmapText';
+import { C64BitmapText, c64TextHeight } from './C64BitmapText';
 
 export type TitleCardDock = 'side' | 'below' | 'strip';
 
@@ -172,6 +172,7 @@ function AudioBar({
   size = BAR_CARD,
   stacked,
   className = '',
+  style,
 }: {
   music: boolean;
   sound: boolean;
@@ -183,11 +184,12 @@ function AudioBar({
   /** Narrow card: SOUND on its own full-width row, MUSIC and FX below it. */
   stacked?: boolean;
   className?: string;
+  style?: CSSProperties;
 }) {
   const divider = stacked ? null : <div className="my-1 w-px shrink-0 bg-slate-600" aria-hidden="true" />;
   return (
     <div
-      style={{ gap: `${size.gap}px`, padding: `${size.pad}px` }}
+      style={{ gap: `${size.gap}px`, padding: `${size.pad}px`, ...style }}
       className={`flex items-stretch rounded-lg border-2 ${stacked ? 'flex-wrap' : ''} border-slate-500/80 bg-[#060a14] ${className}`}
       role="group"
       aria-label="Audio"
@@ -207,12 +209,14 @@ function StartButton({
   padX = 16,
   padY = 10,
   className = '',
+  style,
 }: {
   onClick: () => void;
   height?: number;
   padX?: number;
   padY?: number;
   className?: string;
+  style?: CSSProperties;
 }) {
   return (
     <button
@@ -220,7 +224,7 @@ function StartButton({
       onClick={onClick}
       title="Start game (SPACE)"
       aria-label="Start"
-      style={{ padding: `${padY}px ${padX}px` }}
+      style={{ padding: `${padY}px ${padX}px`, ...style }}
       className={`flex min-w-0 items-center justify-center rounded-md border-2 border-[#edf171]/70 bg-[#2e2c9b] transition hover:bg-[#3f3dc4] ${className}`}
     >
       <C64BitmapText text="START" height={height} palette="yellow" />
@@ -257,8 +261,12 @@ export function TitleCard({
     // Everything scales with the game (stripMetrics), so resizing the window never flips the bar
     // between two fixed variants and it always keeps the same size relative to the picture.
     const m = stripMetrics(scale);
+    // The credit line hangs under the logo inside the left column, which makes that column
+    // taller than the logo itself. Shift the controls up by exactly that overhang so the logo,
+    // the sound bar and START share one vertical centre line.
+    const portOverhang = c64TextHeight(m.port) + 2;
     return (
-      <div className="pointer-events-none fixed inset-x-0 z-[12] flex justify-center px-2 pb-[env(safe-area-inset-bottom)]" style={style}>
+      <div className="pointer-events-none fixed inset-x-0 z-[12] flex items-center justify-center px-2 pb-[env(safe-area-inset-bottom)]" style={style}>
         <div
           style={{ columnGap: `${m.gapX}px`, rowGap: `${m.gapY}px`, padding: `${m.padY}px ${m.padX}px` }}
           className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center rounded-xl bg-black/80 shadow-lg"
@@ -270,8 +278,17 @@ export function TitleCard({
             <MechanicusLogo style={{ width: 0, minWidth: '100%' }} />
             <PortedBy height={m.port} />
           </div>
-          <AudioBar music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} size={m.bar} />
-          <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} />
+          <AudioBar
+            music={music}
+            sound={settings.soundEnabled}
+            fx={fx}
+            onMusic={toggleMusic}
+            onSound={toggleSound}
+            onFx={toggleFx}
+            size={m.bar}
+            style={{ marginBottom: portOverhang }}
+          />
+          <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} style={{ marginBottom: portOverhang }} />
         </div>
       </div>
     );
