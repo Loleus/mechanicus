@@ -26,6 +26,8 @@ export interface HdArtEntry {
   name: string;
   art: string;
   base: string;
+  /** Part of the 384x272 frame the painting is mapped onto (u_artRect). */
+  rect: { x: number; y: number; width: number; height: number };
   /** Raster line -> baseline line, built from the baseline's video-memory line keys. */
   lineOf: ReadonlyMap<number, number>;
   /**
@@ -45,8 +47,18 @@ function lineMap(name: string): Map<number, number> {
 }
 
 const entry = (name: string, art: string, base: string, identity = true): HdArtEntry => ({
-  name, art, base, lineOf: lineMap(name), identity,
+  name, art, base, rect: rectOf(name), lineOf: lineMap(name), identity,
 });
+
+/** The intro's painting covers exactly its raster window (lines 36-227); the others the view. */
+function rectOf(name: string): { x: number; y: number; width: number; height: number } {
+  if (name !== 'intro') return { ...HD_ART_RECT };
+  const keys = HD_ART_LINE_KEYS[name] ?? [];
+  const rows = keys.map((k, y) => ({ k, y })).filter((r) => r.k >= 0);
+  const first = rows[0]?.y ?? HD_ART_RECT.y;
+  const last = rows[rows.length - 1]?.y ?? HD_ART_RECT.y + HD_ART_RECT.height - 1;
+  return { x: HD_ART_RECT.x, y: first, width: HD_ART_RECT.width, height: last - first + 1 };
+}
 
 /** Indexed like HD_THEMES: intro, menu, scores, table 1-3. */
 export const HD_ART: readonly HdArtEntry[] = [

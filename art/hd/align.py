@@ -1,10 +1,14 @@
 """Aligns the painted HD artwork with the classic screens and writes the game assets.
 
 The paintings in art/hd/paint/<screen>.jpg were made from art/hd/ref/<screen>.png (the classic
-picture, cropped to the 320x223 game view). Painters (and image models) never keep the framing
+picture, cropped to the game view). Painters (and image models) never keep the framing
 exactly, so this script finds the scale and offset that best match the edges of the painting to
 the edges of the classic picture and resamples the painting onto the game view. The result goes
 to src/mechanicus/assets/hd/<screen>-art.webp.
+
+The intro is special: its raster window is lines 36-227 (below the classic screen is black), so
+its painting is fitted exactly onto that window — the lettering then ends where the classic
+lettering ends.
 
 Usage: python3 art/hd/align.py   (needs Pillow and numpy)
 """
@@ -16,15 +20,17 @@ from PIL import Image, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CROP = (32, 32, 352, 255)  # game view inside the 384x272 frame
 OUT_W, OUT_H = 1120, 780  # 3.5x the game view
+# name: (align?, ignore rectangle in view pixels for matching (live areas))
 SCREENS = {
-    # name: (align?, ignore rectangle in view pixels for matching (live areas))
-    'intro': (True, None),
+    'intro': (False, None),
     'menu': (True, (0, 60, 320, 160)),
     'scores': (False, None),
     'table1': (True, (255, 0, 320, 223)),
     'table2': (True, (255, 0, 320, 223)),
     'table3': (True, (255, 0, 320, 223)),
 }
+# Per screen: crop of the reference and output size (intro = its raster window 320x192).
+WINDOW = {'intro': ((32, 36, 352, 228), 1120, 672)}
 W, H = 160, 112  # matching resolution
 
 
@@ -76,7 +82,8 @@ def autocrop(im, name='', limit=48, tol=9.0):
 def main():
     for name, (align, ignore) in SCREENS.items():
         paint = autocrop(Image.open(os.path.join(ROOT, 'art/hd/paint', f'{name}.jpg')).convert('RGB'), name)
-        ref = Image.open(os.path.join(ROOT, 'art/hd/ref', f'{name}.png')).convert('RGB').crop(CROP)
+        crop, out_w, out_h = WINDOW.get(name, (CROP, OUT_W, OUT_H))
+        ref = Image.open(os.path.join(ROOT, 'art/hd/ref', f'{name}.png')).convert('RGB').crop(crop)
         sx = sy = 1.0
         dx = dy = 0.0
         if align:
@@ -104,16 +111,22 @@ def main():
             _, sx, sy, ox, oy, pw, ph = best
             dx, dy = ox / W, oy / H  # top-left of the scaled painting, in view fractions
             print(f'{name}: scale {sx:.3f} x {sy:.3f}, offset {dx * 320:+.1f}, {dy * 223:+.1f} px')
-        else:
-            dx, dy = 0.0, 0.0
         # Place the painting full bleed: scaled size (sx, sy) of the view at offset (dx, dy),
         # cropped to the output. Anything uncovered is cropped away from the painting itself,
         # so the picture always reaches every edge (no fills, no seams, no bands).
-        tw, th = max(OUT_W, int(round(OUT_W * sx))), max(OUT_H, int(round(OUT_H * sy)))
-        scaled = paint.resize((tw, th), Image.LANCZOS)
-        ox = max(OUT_W - tw, min(0, int(round(dx * OUT_W))))
-        oy = max(OUT_H - th, min(0, int(round(dy * OUT_H))))
-        out = scaled.crop((-ox, -oy, -ox + OUT_W, -oy + OUT_H))
+        if sx == 1.0 and sy == 1.0 and dx == 0.0 and dy == 0.0:
+            # Identity fit (intro): preserve the aspect, cover the output, crop the overflow.
+            scale = max(out_w / paint.width, out_h / paint.height)
+            r = paint.resize((round(paint.width * scale), round(paint.height * scale)), Image.LANCZOS)
+            ox = (r.width - out_w) // 2
+            oy = (r.height - out_h) // 2
+            out = r.crop((ox, oy, ox + out_w, oy + out_h))
+        else:
+            tw, th = max(out_w, int(round(out_w * sx))), max(out_h, int(round(out_h * sy)))
+            scaled = paint.resize((tw, th), Image.LANCZOS)
+            ox = max(out_w - tw, min(0, int(round(dx * out_w))))
+            oy = max(out_h - th, min(0, int(round(dy * out_h))))
+            out = scaled.crop((-ox, -oy, -ox + out_w, -oy + out_h))
         dst = os.path.join(ROOT, 'src/mechanicus/assets/hd', f'{name}-art.webp')
         out.save(dst, 'WEBP', quality=80, method=6)
         print(f'  -> {os.path.relpath(dst, ROOT)} ({os.path.getsize(dst) // 1024} KB)')

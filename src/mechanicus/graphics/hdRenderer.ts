@@ -11,7 +11,7 @@
 // full-screen shader at the display size.
 
 import { buildThemeLut, HD_THEMES, LUT_H, LUT_ROWS, LUT_W } from './hdThemes';
-import { buildLineRemap, HD_ART, HD_ART_RECT } from './hdArt';
+import { buildLineRemap, HD_ART } from './hdArt';
 import { SCREEN_H, SCREEN_W } from './screenRenderer';
 
 export interface HdView {
@@ -717,7 +717,8 @@ export class HdRenderer {
     gl.uniform1f(u('u_artOn'), art ? 1 : 0);
     // The menu's logo sprites (frame lines 0-110) are the old animation: replaced by the painting.
     gl.uniform1f(u('u_spriteMaxY'), HD_ART[ti].name === 'menu' ? 110 : 0);
-    gl.uniform4f(u('u_artRect'), HD_ART_RECT.x, HD_ART_RECT.y, HD_ART_RECT.width, HD_ART_RECT.height);
+    const rect = HD_ART[ti].rect;
+    gl.uniform4f(u('u_artRect'), rect.x, rect.y, rect.width, rect.height);
     gl.uniform1i(u('u_art'), 6);
     gl.uniform1i(u('u_base'), 7);
     gl.uniform1i(u('u_remap'), 8);
