@@ -36,14 +36,14 @@ const VEL_SCALE = 7 / 128;
 const FRAME_S = 1 / 50;
 /** Hard cap per 10ms substep. Kept below the ~7px that would let the ball skip
  *  a 1px mask pixel in one step (tunneling reads as a teleport). */
-const MAX_SPEED = 5.5;
+const MAX_SPEED = 6.0;
 /** How deep the mask slide may push in a single substep (px). Small so a
  *  wedge resolves over a few frames instead of popping the ball out. */
 const SLIDE_PUSH_CAP = 0.6;
 /** Plunger impulse, px per 10ms substep. The raw $e0 decode (1.05) lifts the
  *  ball only ~9px — far short of the ~70px needed to clear the plunger lane
  *  (seat y≈164 → lane mouth y=94). 3.5 reaches y≈69 with margin. */
-const LAUNCH_SPEED = 3.5;
+const LAUNCH_SPEED = 5.5;
 /** Horizontal nudge applied the moment the ball clears the lane mouth so it
  *  arcs into the playfield instead of falling straight back down the lane.
  *  The playfield is to the left of the plunger on every table. */
@@ -134,6 +134,14 @@ export class MatterWorld {
   private exitPush = 0;
   /** Frames since the ball drained — drives the seat respawn grace. */
   private drainFrames = 0;
+  /** Consecutive near-zero-speed frames away from the seat (anti-wedge). */
+  private idleFrames = 0;
+  /** Frames left of mask-phase escape from a wedge pocket. */
+  private escapeFrames = 0;
+  /** Frames after a seat respawn during which adopt() must ignore the
+   *  original's ball-register writes — otherwise f21c2-side state makes the
+   *  original write $57/$58 again and the ball auto-launches to the top. */
+  private adoptLock = 0;
 
   constructor(engine: MechanicusEngine) {
     this.engine = engine;
@@ -175,10 +183,12 @@ export class MatterWorld {
     // those two; the floor pixel below the seat keeps the ball from falling
     // through the lane.
     const wallMask = Uint8Array.from(this.geom.mask);
-    for (const dx of [-1, 1]) {
-      const sx = this.seat.x + dx;
-      const sy = this.seat.y;
-      if (sx >= 0 && sx < 256) wallMask[sy * 256 + sx] = 0;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const sx = this.seat.x + dx;
+        const sy = this.seat.y + dy;
+        if (sx >= 0 && sx < 256 && sy >= 0 && sy < 256) wallMask[sy * 256 + sx] = 0;
+      }
     }
     const wallOptions: Matter.IChamferableBodyDefinition = {
       isStatic: true, restitution: 0, friction: 0.1, frictionStatic: 0.15,
@@ -260,18 +270,32 @@ export class MatterWorld {
     //    1px lane graphics the original's point-collision missed (tables 2/3
     //    have rails/gates crossing the corridor). The x-pin below keeps the
     //    ball inside the lane; the seat floor stays solid via its own body.
-    this.setWallPhase(this.inLaneClimb());
+    const locked = this.adoptLock > 0;
+    if (locked) this.adoptLock--;
+    this.setWallPhase(this.inLaneClimb() || this.escapeFrames > 0 || locked);
 
     // 1. The Matter physics for this frame, then the mask slide that makes
     //    pixel staircases behave like ramps (no bounce, no catch-and-pop).
-    //    While drained the ball is frozen — no gravity, no slide.
-    if (!this.lost) {
+    //    Skipped only while drained — the seat hold runs AFTER and re-pins,
+    //    which kills the plunger shake without starving the launch.
+    if (!this.lost && !locked) {
       Matter.Engine.update(this.sim, frameMs / 2);
       this.clampSpeed();
       if (!this.inLaneClimb()) this.slideOnMask();
+      this.clampPlayfield();
+      // Keep climb speed against gravity: a one-shot −3.5 impulse dies to ~0
+      // ~35px up, far short of the lane mouth (~70px), and the ball drops back.
+      if (this.inLaneClimb() && this.ball.velocity.y < 0) {
+        const target = -LAUNCH_SPEED * 0.92;
+        if (this.ball.velocity.y > target) {
+          this.ball.velocity.y = target;
+          prev(this.ball).y = this.ball.position.y - target;
+        }
+      }
       Matter.Engine.update(this.sim, frameMs / 2);
       this.clampSpeed();
       if (!this.inLaneClimb()) this.slideOnMask();
+      this.clampPlayfield();
     }
 
     // 2. The original's shadow registers follow the ball (the zone functions read them).
@@ -341,6 +365,8 @@ export class MatterWorld {
         this.lost = false;
         this.launchCooldown = 6;
         this.exitPush = 0;
+        this.idleFrames = 0;
+        this.adoptLock = 45;
       }
     }
 
@@ -363,6 +389,7 @@ export class MatterWorld {
     if (this.ball.velocity.y < 0 &&
         pe.y < this.seat.y && pe.y > this.laneExitY - 2 &&
         Math.abs(pe.x - this.seat.x) <= 6 &&
+        this.exitPush === 0 && // never eat the mouth-exit kick's vx
         (this.launchCooldown > 0 || pe.y < this.seat.y - 4)) {
       // Velocity-only centre: never snap the position unless the ball has
       // drifted more than 2px (a snap is a visible teleport).
@@ -372,6 +399,12 @@ export class MatterWorld {
         pe.x = this.seat.x;
         prev(this.ball).x = this.seat.x;
       }
+    }
+    // Past the mouth: bleed the pure-up rocket so the ball arcs into the
+    // playfield instead of exiting through the top of the screen (t3).
+    if (pe.y < this.laneExitY && this.ball.velocity.y < -3.0) {
+      this.ball.velocity.y = -3.0;
+      prev(this.ball).y = pe.y - (-3.0);
     }
     // 10. Lane mouth exit: once the ball clears the plunger lane (crosses the
     //     per-table laneExitY moving up while still over the lane), give it a
@@ -390,6 +423,12 @@ export class MatterWorld {
       this.ball.velocity.x = LANE_EXIT_VX;
       prev(this.ball).x = pe.x - LANE_EXIT_VX;
       this.exitPush = LANE_EXIT_PUSH;
+      // Also bleed the vertical rocket here (one-shot): the climb hold may
+      // have left vy at −6, which sends t3 out the top of the screen.
+      if (this.ball.velocity.y < -3.0) {
+        this.ball.velocity.y = -3.0;
+        prev(this.ball).y = pe.y - (-3.0);
+      }
     }
     if (this.exitPush > 0 && nearMouth && overLane &&
         pe.x > this.seat.x - 8 && !this.lost) {
@@ -400,6 +439,30 @@ export class MatterWorld {
       this.exitPush--;
     }
     this.lastY = pe.y;
+
+    // 11. Anti-wedge: dead-still away from the seat/drain → nudge free
+    //     instead of freezing inside a 1px mask pocket.
+    const idleSpeed = Math.hypot(this.ball.velocity.x, this.ball.velocity.y);
+    const atSeat = Math.hypot(pe.x - this.seat.x, pe.y - this.seat.y) <= 2;
+    if (!this.lost && !atSeat && idleSpeed < 0.05 && this.launchCooldown <= 0) {
+      this.idleFrames++;
+      if (this.idleFrames > 30) {
+        // Phase through the pocket briefly + hard impulse — a soft nudge
+        // just re-wedges in the same 1px diagonal (t1 @ 183,39).
+        this.escapeFrames = 10;
+        // Playfield centre is LEFT of the plunger on every table — push left
+        // unless we're already against the left border.
+        const nx = pe.x > 36 ? -1 : 1;
+        this.ball.velocity.x = nx * 2.2;
+        this.ball.velocity.y = 1.5; // down into open space, not up off the top
+        prev(this.ball).x = pe.x - nx * 2.2;
+        prev(this.ball).y = pe.y - 1.5;
+        this.idleFrames = 0;
+      }
+    } else {
+      this.idleFrames = 0;
+    }
+    if (this.escapeFrames > 0) this.escapeFrames--;
   }
 
   /** Gives the ball the original's launch velocity when the plunger fires
@@ -428,11 +491,21 @@ export class MatterWorld {
     m[0x58] = 0xe0;
     this.velWritten = { x: 0x00, y: 0xe0 };
     this.launchCooldown = 6;
+    this.idleFrames = 0;
   }
 
   private adopt(mem: MechanicusEngine['mem'], m: Uint8Array): void {
     const moved = m[0x51] !== this.posWritten.x || m[0x52] !== this.posWritten.y;
     const velChanged = m[0x57] !== this.velWritten.x || m[0x58] !== this.velWritten.y;
+    if (this.adoptLock > 0) {
+      // Swallow the original's writes (keep baselines in sync so the lock
+      // expiry does not replay them as one giant jump).
+      if (moved || velChanged) {
+        this.posWritten = { x: m[0x51], y: m[0x52] };
+        this.velWritten = { x: m[0x57], y: m[0x58] };
+      }
+      return;
+    }
     if (moved || velChanged) {
       const regs = mem.regs;
       const saved = { a: regs.a, x: regs.x, y: regs.y, p: regs.p };
@@ -614,6 +687,9 @@ export class MatterWorld {
       for (let x = x0; x <= x1; x++) {
         if (x < 0 || x >= 256 || y < 0 || y >= 256) continue;
         if (!mask[y * 256 + x]) continue;
+        // Seat pocket: the 1px walls beside/under the plunger seat have
+        // degenerate normals that eject the ball straight up on respawn.
+        if (Math.abs(x - this.seat.x) <= 2 && Math.abs(y - this.seat.y) <= 2) continue;
         // Circle vs pixel AABB: closest point on the pixel to the ball centre.
         const qx = Math.max(x, Math.min(p.x, x + 1));
         const qy = Math.max(y, Math.min(p.y, y + 1));
@@ -647,6 +723,16 @@ export class MatterWorld {
       v.x -= vn * nx;
       v.y -= vn * ny;
     }
+    // Contact friction on the tangent: without it a shallow pixel staircase
+    // converts gravity into unbounded lateral speed and the ball rockets
+    // off the left/right edge of the mask (no collisions out there →
+    // freeze at y=200 until the drain respawn).
+    const tx = -ny;
+    const ty = nx;
+    const vt = v.x * tx + v.y * ty;
+    const mu = 0.18;
+    v.x -= vt * tx * mu;
+    v.y -= vt * ty * mu;
     prev(b).x = p.x - v.x;
     prev(b).y = p.y - v.y;
   }
@@ -678,22 +764,22 @@ export class MatterWorld {
 
   /** Pins a resting ball to the exact seat position (the launch check needs it). */
   private holdSeat(m: Uint8Array): void {
-    if (this.lost || this.launchCooldown > 0) return;
+    // During post-respawn cooldown the ball must stay pinned (physics can
+    // still nudge it); a real launch has speed > 2.5 and is never caught.
+    if (this.lost) return;
+    if (this.launchCooldown > 0 && this.adoptLock === 0) return;
     const p = this.ball.position;
     const v = this.ball.velocity;
     const dist = Math.hypot(p.x - this.seat.x, p.y - this.seat.y);
     const speed = Math.hypot(v.x, v.y);
-    // The threshold sits above the floor-contact bounce (~0.18 px/ms) so a
-    // settling ball is caught, while the launch itself ($e0 -> 0.105 px/ms) is
-    // protected by the post-launch cooldown instead.
-    // Tight radius: the launch moves the ball >1px in its first frame, so a
-    // 1px catch radius re-holds a fired ball while still settling a bouncer.
-    if (dist > 1 || speed > 2.5) return;
-    // Half a pixel above the exact seat: the ball's edge then rests ON the
-    // floor pixel below (penetration 0) instead of overlapping it — an
-    // overlap would make Matter's restitution swallow the launch impulse.
-    // Math.round(163.5) === 164, so the original's exact $52 check still passes.
-    const y = this.seat.y - 0.5;
+    // Catch radius 1.5: floor contact settles the ball at seat.y (r=1 resting
+    // on the pixel row below), which is exactly 0.5 away from a seat.y-0.5
+    // pin — the old 1px window let gravity win every other frame (shake).
+    if (dist > 1.5 || speed > 2.5) return;
+    // Exact seat: floor top is seat.y+1, so centre seat.y rests ON it with
+    // zero penetration. Math.round(seat.y) === seat.y for integer seats, so
+    // the original's $52 check still passes.
+    const y = this.seat.y;
     Matter.Body.setPosition(this.ball, { x: this.seat.x, y });
     prev(this.ball).x = this.ball.position.x;
     prev(this.ball).y = this.ball.position.y;
@@ -705,6 +791,32 @@ export class MatterWorld {
     m[0x58] = 0;
     this.posWritten = { x: this.seat.x, y: this.seat.y };
     this.velWritten = { x: 0, y: 0 };
+    this.idleFrames = 0;
+    this.escapeFrames = 0;
+  }
+
+  /** Hard walls at the mask edges — the mask itself is empty outside
+   *  [0,255], so without this a slope rocket leaves all collisions behind. */
+  private clampPlayfield(): void {
+    const b = this.ball;
+    const p = b.position;
+    const v = b.velocity;
+    const r = BALL_R;
+    if (p.x < r) {
+      p.x = r;
+      if (v.x < 0) v.x = 0;
+      prev(b).x = p.x - v.x;
+    } else if (p.x > 255 - r) {
+      p.x = 255 - r;
+      if (v.x > 0) v.x = 0;
+      prev(b).x = p.x - v.x;
+    }
+    if (p.y < r) {
+      p.y = r;
+      if (v.y < 0) v.y = 0;
+      prev(b).y = p.y - v.y;
+    }
+    // Below the drain line the drain handler owns the ball — don't fight it.
   }
 
   private clampSpeed(): void {
