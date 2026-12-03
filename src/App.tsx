@@ -5,7 +5,7 @@ import { C64BitmapText } from './mechanicus/components/C64BitmapText';
 import { HelpOverlay } from './mechanicus/components/HelpOverlay';
 import { SettingsModal } from './mechanicus/components/SettingsModal';
 import { TitleCard, type TitleCardDock } from './mechanicus/components/TitleCard';
-import { MenuOptionsRow, TouchControls } from './mechanicus/components/TouchControls';
+import { ContinueButton, MenuOptionsRow, TouchControls } from './mechanicus/components/TouchControls';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } from './mechanicus/phaser/screenLayout';
 
 /** Last line of the original title menu text — the bottom strip lives under it. */
@@ -77,6 +77,8 @@ export function App() {
   const [touchH, setTouchH] = useState(0);
   const controlsRef = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
+  // Mobile layout (portrait bands / landscape side columns) also applies to narrow windows.
+  const mobile = coarse || viewW < 768;
 
   const canFullscreen =
     typeof document !== 'undefined' &&
@@ -220,7 +222,6 @@ export function App() {
     // The bottom strip sizes itself from the game scale, so it always keeps the same size
     // relative to the picture (no fixed px, no large/small flip while resizing).
     titleScale = lay.scale;
-    const mobile = coarse || viewW < 768;
     if (mobile && viewH >= viewW) {
       // Portrait: logo/credit above the picture, controls below — nothing covers the game.
       titleDock = 'split';
@@ -343,7 +344,24 @@ export function App() {
         />
       )}
 
-      {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} />}
+      {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} mobile={mobile} />}
+
+      {/* Highscores on mobile: full-height picture — CONTINUE floats on the black bar
+          (side strip in landscape, over the letterbox in portrait) with no reservation. */}
+      {showTouch && mobile && snapshot && snapshot.mode === 'highscores' && !snapshot.nameEntry && (
+        viewH < viewW ? (
+          <div
+            className="pointer-events-none fixed inset-y-0 right-0 z-20 flex items-center justify-center pr-[env(safe-area-inset-right)]"
+            style={{ width: Math.round(Math.max(64, Math.min(titleGutter || 176, 176))) }}
+          >
+            <ContinueButton className="h-10 w-auto max-w-full" />
+          </div>
+        ) : (
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center pb-[env(safe-area-inset-bottom)]">
+            <ContinueButton className="h-10 w-44" />
+          </div>
+        )
+      )}
 
       {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
       {settingsOpen && snapshot && <SettingsModal snapshot={snapshot} onClose={() => setSettingsOpen(false)} />}

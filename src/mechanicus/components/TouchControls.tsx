@@ -112,15 +112,21 @@ function KeyboardControls() {
   );
 }
 
-export const TouchControls = forwardRef<HTMLDivElement, { snapshot: MechanicusSnapshot }>(function TouchControls({ snapshot }, ref) {
-  const { mode } = snapshot;
-  let content: ReactNode = null;
-  if (mode === 'playing') content = <PlayingControls />;
-  else if (mode === 'highscores' && snapshot.nameEntry) content = <KeyboardControls />;
-  else if (mode === 'highscores' || mode === 'intro') {
-    content = <HoldButton keys={one('SPACE')} label="CONTINUE" sub="SPACE / RETURN" className="h-12 w-48" />;
-  }
-  if (!content) return null;
+/** Space hold button for closing the highscore screen (intro uses the header CLOSE instead). */
+export function ContinueButton({ className = 'h-12 w-48' }: { className?: string }) {
+  return <HoldButton keys={one('SPACE')} label="CONTINUE" sub="SPACE / RETURN" className={className} />;
+}
+
+export const TouchControls = forwardRef<HTMLDivElement, { snapshot: MechanicusSnapshot; mobile?: boolean }>(
+  function TouchControls({ snapshot, mobile }, ref) {
+    const { mode } = snapshot;
+    let content: ReactNode = null;
+    if (mode === 'playing') content = <PlayingControls />;
+    else if (mode === 'highscores' && snapshot.nameEntry) content = <KeyboardControls />;
+    // Intro has no touch button at all (the header CLOSE exits), so the picture keeps the full
+    // screen; on mobile the highscore CONTINUE floats on the black side bar (rendered by App).
+    else if (mode === 'highscores' && !mobile) content = <ContinueButton />;
+    if (!content) return null;
   return (
     <div
       ref={ref}
