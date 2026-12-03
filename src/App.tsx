@@ -135,12 +135,17 @@ export function App() {
     snapshot !== null &&
     !paused &&
     (snapshot.settings.touchControls === 'on' || (snapshot.settings.touchControls === 'auto' && coarse));
+  // Landscape touch play: the buttons live on the black side strips beside the picture, so they
+  // must NOT reserve any bottom space — the table gets the full-height desktop layout instead.
+  const sideStrips = showTouch && mobile && viewW > viewH && snapshot?.mode === 'playing';
 
   // The C64 screen uses the full height (the transparent header floats over the border, as in
-  // WOZZLE); only the touch buttons, when shown, keep the bottom clear.
+  // WOZZLE); only the touch buttons, when shown, keep the bottom clear (portrait / desktop row).
   useLayoutEffect(() => {
     const send = () => {
-      const bottom = Math.round(showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0);
+      const bottom = sideStrips
+        ? 0
+        : Math.round(showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0);
       setTouchH(bottom);
       // Portrait title bands claim their own space; every other dock floats over the picture.
       const top = showTitle && bandsSane ? bandMetrics.top : 0;
@@ -153,7 +158,7 @@ export function App() {
     const ro = new ResizeObserver(send);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [showTouch, snapshot?.mode, viewH, showTitle, bandMetrics]);
+  }, [showTouch, sideStrips, snapshot?.mode, viewW, viewH, showTitle, bandMetrics]);
 
   // Pause hotkey (the C64 keyboard owns everything else; P is needed for names).
   useEffect(() => {
@@ -344,7 +349,9 @@ export function App() {
         />
       )}
 
-      {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} mobile={mobile} />}
+      {showTouch && snapshot && (
+        <TouchControls ref={controlsRef} snapshot={snapshot} mobile={mobile} sides={sideStrips} gutter={titleGutter} />
+      )}
 
       {/* Highscores on mobile: full-height picture — CONTINUE floats on the black bar
           (side strip in landscape, over the letterbox in portrait) with no reservation. */}
