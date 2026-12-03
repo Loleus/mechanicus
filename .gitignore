@@ -3,3 +3,4 @@ dist/
 dist-pwa/
 dist-portals/
 __pycache__/
+tools/diagnostics/out/
