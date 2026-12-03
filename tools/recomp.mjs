@@ -314,6 +314,9 @@ export function translate(o) {
       out.push(`  function ${fname(root)}(start = ${H(root)}): void {`);
       out.push('    let pc = start;');
       out.push('    for (;;) {');
+      // Dev-only PC hook: assign globalThis.__pcT = (pc, a, c, m4c, vx, vy, y, x) => {...}
+      // from the console/puppeteer to trace which routine runs (ball-physics diagnostics).
+      out.push('      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);');
       out.push('      switch (pc) {');
       out.push(...body.map((l) => `  ${l}`));
       out.push(`          return;`);
