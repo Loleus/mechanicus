@@ -35,6 +35,17 @@ const BALL_R = 1.0;
 const VEL_SCALE = 7 / 128;
 const FRAME_S = 1 / 50;
 const MAX_SPEED = 6.2; // px per 10ms substep (0.62 px/ms)
+/** Plunger impulse, px per 10ms substep. The raw $e0 decode (1.05) lifts the
+ *  ball only ~9px — far short of the ~70px needed to clear the plunger lane
+ *  (seat y≈164 → lane mouth y=94). 3.5 reaches y≈69 with margin. */
+const LAUNCH_SPEED = 3.5;
+/** Horizontal nudge applied the moment the ball clears the lane mouth so it
+ *  arcs into the playfield instead of falling straight back down the lane.
+ *  The playfield is to the left of the plunger on every table. */
+const LANE_EXIT_VX = -0.9;
+/** Frames after the mouth-crossing where we keep pushing left until the ball
+ *  is clearly in open playfield (x <= seat.x - 8). */
+const LANE_EXIT_PUSH = 12;
 
 const KINDS: ReadonlyArray<{ fn: number; gate: 'none' | 'z36' | 'fad' | 'z34' }> = [
   { fn: 0x38ff, gate: 'none' },
@@ -108,6 +119,14 @@ export class MatterWorld {
    *  while the ball leaves the seat (the floor contact damps the launch speed
    *  below the hold's threshold within one frame). */
   private launchCooldown = 0;
+  /** Previous frame's ball y — detects the upward crossing of the lane mouth. */
+  private lastY = 0;
+  /** Per-table y where the plunger lane's side walls end (computed at init). */
+  private laneExitY = 90;
+  /** Thick floor under the seat — kept solid even while the ball phases. */
+  private laneFloor: Matter.Body | null = null;
+  /** Frames left of post-exit leftward nudging. */
+  private exitPush = 0;
 
   constructor(engine: MechanicusEngine) {
     this.engine = engine;
@@ -120,6 +139,8 @@ export class MatterWorld {
     const bx = clampByte(m[0x51]);
     const by = clampByte(m[0x52]);
     this.seat = { x: bx, y: by };
+    this.lastY = by;
+    this.laneExitY = this.findLaneExitY(bx, by);
     this.ball = Matter.Bodies.circle(bx, by, BALL_R, {
       restitution: 0.42,
       friction: 0.04,
@@ -127,6 +148,7 @@ export class MatterWorld {
       density: 0.002,
       slop: 0.02,
       label: 'ball',
+      collisionFilter: { category: 0x0001, mask: 0xFFFF, group: 0 },
     });
     Matter.Body.setVelocity(this.ball, decodeVel(m[0x57], m[0x58]));
 
@@ -142,6 +164,7 @@ export class MatterWorld {
     }
     const wallOptions: Matter.IChamferableBodyDefinition = {
       isStatic: true, restitution: 0.38, friction: 0.08, label: 'wall', slop: 0.02,
+      collisionFilter: { category: 0x0002, mask: 0xFFFF, group: 0 },
     };
     for (const [x0, y0, x1, y1] of maskToRects(wallMask)) {
       if (x1 - x0 <= 0 || y1 - y0 <= 0) continue;
@@ -150,6 +173,13 @@ export class MatterWorld {
       );
       Matter.Composite.add(this.sim.world, body);
     }
+
+    // Thick collision floor under the plunger lane — the mask row is only 1px
+    // and a fast falling ball tunnels through it and drains.
+    Matter.Composite.add(this.sim.world, Matter.Bodies.rectangle(
+      this.seat.x, 169, 10, 8, wallOptions,
+    ));
+    this.laneFloor = this.sim.world.bodies[this.sim.world.bodies.length - 1];
 
     this.flipA = this.makeFlipper(this.geom.flippers.a, m[0x5f]);
     this.flipB = this.makeFlipper(this.geom.flippers.b, m[0x60]);
@@ -171,7 +201,10 @@ export class MatterWorld {
     const [x0, y0, x1, y1] = s;
     const body = Matter.Bodies.rectangle(
       (x0 + x1) / 2, (y0 + y1) / 2, Math.max(2, x1 - x0), Math.max(2, y1 - y0),
-      { isStatic: true, restitution: 0.3, friction: 0.12, label: 'flipper', slop: 0.02 },
+      {
+        isStatic: true, restitution: 0.3, friction: 0.12, label: 'flipper', slop: 0.02,
+        collisionFilter: { category: 0x0004, mask: 0xFFFF, group: 0 },
+      },
     );
     Matter.Composite.add(this.sim.world, body);
     return body;
@@ -199,6 +232,12 @@ export class MatterWorld {
     const engine = this.engine;
     const mem = engine.mem;
     const m = mem.m;
+
+    // 0. While the plunger shot is still climbing the lane, phase through the
+    //    1px lane graphics the original's point-collision missed (tables 2/3
+    //    have rails/gates crossing the corridor). The x-pin below keeps the
+    //    ball inside the lane; the seat floor stays solid via its own body.
+    this.setWallPhase(this.inLaneClimb());
 
     // 1. The Matter physics for this frame.
     Matter.Engine.update(this.sim, frameMs / 2);
@@ -238,9 +277,49 @@ export class MatterWorld {
 
     // 9. The seat hold: while the ball rests at the plunger seat, pin it to the
     //     exact spawn position so the original's launch check ($51/$52 exact
-    //     match) can fire.  The launch velocity (0.26 px/ms) is far above the
+    //     match) can fire.  The launch velocity (LAUNCH_SPEED) is far above the
     //     hold's speed threshold, so a launched ball is never held back.
     this.holdSeat(m);
+
+    const pe = this.ball.position;
+    // 9b. While the launch is still climbing the lane, keep x centred so a
+    //     graze against the side wall can't shove the ball into a lane graphic
+    //     (tables 2/3 have rails and gates crossing the corridor).
+    if (this.ball.velocity.y < 0 &&
+        pe.y < this.seat.y && pe.y > this.laneExitY - 2 &&
+        Math.abs(pe.x - this.seat.x) <= 6 &&
+        (this.launchCooldown > 0 || pe.y < this.seat.y - 4)) {
+      prev(this.ball).x = this.seat.x;
+      this.ball.velocity.x = 0;
+      if (Math.abs(pe.x - this.seat.x) > 0.5) {
+        pe.x = this.seat.x;
+        prev(this.ball).x = this.seat.x;
+      }
+    }
+    // 10. Lane mouth exit: once the ball clears the plunger lane (crosses the
+    //     per-table laneExitY moving up while still over the lane), give it a
+    //     leftward kick so it arcs into the playfield instead of falling
+    //     straight back down the lane. Then keep nudging left for a few frames
+    //     until it is clear of the lane posts — tables 2/3 have ladder
+    //     geometry right at the mouth that can wedge a one-shot nudge.
+    const nearMouth = pe.y < this.laneExitY + 8 && pe.y > this.laneExitY - 12;
+    const overLane = Math.abs(pe.x - this.seat.x) <= 8;
+    if (this.lastY >= this.laneExitY && pe.y < this.laneExitY &&
+        overLane && this.ball.velocity.y < 0) {
+      prev(this.ball).x = pe.x - LANE_EXIT_VX;
+      this.ball.velocity.x = LANE_EXIT_VX;
+      this.exitPush = LANE_EXIT_PUSH;
+    }
+    if (this.exitPush > 0 && nearMouth && overLane &&
+        pe.x > this.seat.x - 8 && !this.lost) {
+      // Keep the leftward bias while still near the mouth posts.
+      if (this.ball.velocity.x > LANE_EXIT_VX) {
+        prev(this.ball).x = pe.x - LANE_EXIT_VX;
+        this.ball.velocity.x = LANE_EXIT_VX;
+      }
+      this.exitPush--;
+    }
+    this.lastY = pe.y;
   }
 
   /** Gives the ball the original's launch velocity when the plunger fires
@@ -255,16 +334,16 @@ export class MatterWorld {
     const v = this.ball.velocity;
     if (Math.hypot(p.x - this.seat.x, p.y - this.seat.y) > 6) return;
     if (Math.hypot(v.x, v.y) > 2.5) return;
-    // $58 = $e0 (up), $57 = 0 — the original's launch velocity pair. Decode to
-    // px/update (10ms substep) and write positionPrev directly: Body.setVelocity
-    // scales by deltaTime/baseDelta (0.6 at 10ms steps) which would shrink the
-    // impulse to 60% before the solver ever sees it.
-    const launch = decodeVel(0x00, 0xe0);
+    // $58 = $e0 (up), $57 = 0 — the original's launch pair (kept for the state
+    // machine). The Matter impulse is calibrated separately: the raw $e0 decode
+    // only lifts the ball ~9px, far short of the lane mouth at y=94.
+    // Write positionPrev directly: Body.setVelocity scales by
+    // deltaTime/baseDelta (0.6 at 10ms steps) and would shrink the impulse.
     const b = this.ball;
-    prev(b).x = b.position.x - launch.x * 10;
-    prev(b).y = b.position.y - launch.y * 10;
-    b.velocity.x = launch.x * 10;
-    b.velocity.y = launch.y * 10;
+    prev(b).x = b.position.x;
+    prev(b).y = b.position.y + LAUNCH_SPEED;
+    b.velocity.x = 0;
+    b.velocity.y = -LAUNCH_SPEED;
     m[0x57] = 0x00;
     m[0x58] = 0xe0;
     this.velWritten = { x: 0x00, y: 0xe0 };
@@ -284,15 +363,29 @@ export class MatterWorld {
           this.lost = false; // a teleport back into play clears the drain flag
         }
         if (velChanged) {
-          const v = decodeVel(m[0x57], m[0x58]); // px/ms
-          const px = { x: v.x * 10, y: v.y * 10 }; // px per 10ms substep
+          // The plunger writes a pure-up pair ($57=0, $58 with the sign bit
+          // set). The raw decode of $e0/$f3/$ff is far too weak to clear the
+          // lane — use the calibrated Matter impulse instead. Other velocity
+          // writes (kicks, etc.) pass through.
+          const nearSeat =
+            Math.hypot(this.ball.position.x - this.seat.x,
+                       this.ball.position.y - this.seat.y) <= 6;
+          const pureUp = m[0x57] === 0x00 && (m[0x58] & 0x80) !== 0;
+          const isLaunch = pureUp && nearSeat;
+          let px: { x: number; y: number };
+          if (isLaunch) {
+            px = { x: 0, y: -LAUNCH_SPEED };
+          } else {
+            const v = decodeVel(m[0x57], m[0x58]); // px/ms
+            px = { x: v.x * 10, y: v.y * 10 }; // px per 10ms substep
+          }
           prev(this.ball).x = this.ball.position.x - px.x;
           prev(this.ball).y = this.ball.position.y - px.y;
           this.ball.velocity.x = px.x;
           this.ball.velocity.y = px.y;
           // A launch-sized velocity written by the original (the F1 scan or the
           // gate kick) gets the same hold cooldown as the synthetic plunger push.
-          if (Math.hypot(v.x, v.y) > 0.08) this.launchCooldown = 6;
+          if (isLaunch || Math.hypot(px.x, px.y) > 0.8) this.launchCooldown = 6;
         }
       } finally {
         Object.assign(regs, saved);
@@ -377,6 +470,63 @@ export class MatterWorld {
         m[0x3edd + idx] = 0x65;
       }
     }
+  }
+
+  /** True while a fresh launch is still rising inside the plunger lane.
+   *  Stays on for the whole climb (not just the 6-frame cooldown) so the ball
+   *  can pass the thin lane graphics on tables 2/3 all the way to the mouth. */
+  private inLaneClimb(): boolean {
+    if (this.lost) return false;
+    const p = this.ball.position;
+    // Rising, still between seat and lane mouth, centred in the corridor.
+    return this.ball.velocity.y < 0 &&
+      p.y < this.seat.y && p.y > this.laneExitY - 2 &&
+      Math.abs(p.x - this.seat.x) <= 6 &&
+      // Stop phasing once the ball has clearly fallen back or left the lane.
+      (this.launchCooldown > 0 || p.y < this.seat.y - 4);
+  }
+
+  /** Phases the ball through walls (but not the seat floor / flippers) while
+   *  the plunger shot climbs the lane. */
+  private setWallPhase(on: boolean): void {
+    // Ball keeps category 0x0001. Walls are 0x0002, flippers 0x0004, floor shares wall.
+    // When phasing: collide only with flippers (mask = 0x0004).
+    const mask = on ? 0x0004 : 0xFFFF;
+    if (this.ball.collisionFilter.mask !== mask) this.ball.collisionFilter.mask = mask;
+    // Seat floor must stay solid even while phasing — flip it to flipper cat
+    // is wrong; instead give the floor its own category and always collide.
+    if (this.laneFloor) {
+      const floorCat = 0x0008;
+      this.laneFloor.collisionFilter.category = floorCat;
+      this.laneFloor.collisionFilter.mask = 0xFFFF;
+      if (on) this.ball.collisionFilter.mask = 0x0004 | floorCat;
+      else this.ball.collisionFilter.mask = 0xFFFF;
+    }
+  }
+
+  /** Scans up from the seat along the plunger lane and returns the y where
+   *  the flanking side walls finally give out (the lane mouth). Falls back to
+   *  seat.y - 70 when no clear corridor is found. */
+  private findLaneExitY(sx: number, sy: number): number {
+    const mask = this.geom.mask;
+    const solid = (x: number, y: number): boolean =>
+      x >= 0 && x < 256 && y >= 0 && y < 256 && !!mask[y * 256 + x];
+    // Nearest wall pixels left/right of the seat on the seat row.
+    let wallL = -1, wallR = -1;
+    for (let x = sx - 1; x >= Math.max(0, sx - 8); x--) if (solid(x, sy)) { wallL = x; break; }
+    for (let x = sx + 1; x <= Math.min(255, sx + 8); x++) if (solid(x, sy)) { wallR = x; break; }
+    if (wallL < 0 || wallR < 0) return Math.max(0, sy - 70);
+    // Walk upward; the exit is the first row (below the seat) where either
+    // flank has no wall pixel within 2px of its seat-row column.
+    for (let y = sy - 1; y >= Math.max(0, sy - 120); y--) {
+      let hasL = false, hasR = false;
+      for (let dx = -2; dx <= 2; dx++) {
+        if (solid(wallL + dx, y)) hasL = true;
+        if (solid(wallR + dx, y)) hasR = true;
+      }
+      if (!hasL || !hasR) return y + 1;
+    }
+    return Math.max(0, sy - 70);
   }
 
   /** Pins a resting ball to the exact seat position (the launch check needs it). */
