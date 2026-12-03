@@ -125,7 +125,8 @@ export class MechanicusScene extends Phaser.Scene {
 
     const canvasParent = this.game.canvas?.parentElement;
     if (canvasParent && this.game.canvas) {
-      this.crtOverlay = new CrtOverlay(canvasParent, this.game.canvas, this.crtParams());
+      // The overlay uploads the native C64 frame canvas (not the Phaser canvas) — see CrtOverlay.
+      this.crtOverlay = new CrtOverlay(canvasParent, this.game.canvas, this.texture.context.canvas, this.crtParams());
     }
     const postRender = () => this.crtOverlay?.render();
     this.game.events.on(Phaser.Core.Events.POST_RENDER, postRender);
@@ -257,6 +258,9 @@ export class MechanicusScene extends Phaser.Scene {
   }
 
   private crtParams() {
+    const src = this.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
+    const gw = Math.max(1, this.scale.width);
+    const gh = Math.max(1, this.scale.height);
     return {
       // The CRT raster belongs to the authentic C64 picture only.
       enabled: this.settings.crtEnabled,
@@ -266,6 +270,19 @@ export class MechanicusScene extends Phaser.Scene {
       intensity: this.settings.crtIntensity,
       c64PixelSize: Math.max(2, this.layout.scale),
       c64OriginY: this.layout.y,
+      // Which part of the 384×272 frame is visible, and where it sits on the glass (UV).
+      srcRect: [
+        src.cropX / SCREEN_W,
+        src.cropY / SCREEN_H,
+        src.width / SCREEN_W,
+        src.height / SCREEN_H,
+      ] as const,
+      dstRect: [
+        this.layout.x / gw,
+        this.layout.y / gh,
+        this.layout.width / gw,
+        this.layout.height / gh,
+      ] as const,
     };
   }
 
