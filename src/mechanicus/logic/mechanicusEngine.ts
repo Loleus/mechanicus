@@ -600,12 +600,10 @@ export class MechanicusEngine {
       this.restorePending = false;
       mem.call(this.nmiRoutine);
     }
-    // Real C64 order: the parked main flow resumes first when the frame starts, then the
-    // IRQ chain ($23af physics+keys at its line, then the later-line raster prologs)
-    // preempts it. Running the chain first delayed every key-triggered velocity change
-    // by one physics pass and shifted ball trajectories vs the original.
-    mem.call(this.mainLoop);
+    // One step = the raster IRQ chain in line order ($23af physics+keys, then the later-line
+    // prologs), then the parked main flow continues until its next wait.
     const bands = this.runRasterChain(BAND_DELAY);
+    mem.call(this.mainLoop);
     this.bands = bands;
   }
 
