@@ -248,6 +248,8 @@ export function TitleCard({
   scale = 4,
   optionsRow,
   onMetrics,
+  measureKey,
+  gutter,
 }: {
   snapshot: MechanicusSnapshot;
   dock: TitleCardDock;
@@ -258,6 +260,10 @@ export function TitleCard({
   optionsRow?: ReactNode;
   /** Extents of the portrait bands, so the game can reserve the space they occupy. */
   onMetrics?: (m: { top: number; bottom: number }) => void;
+  /** `${viewW}x${viewH}` — re-measure the bands whenever the viewport changes. */
+  measureKey?: string;
+  /** Black gutter beside the picture: the landscape side columns never grow past it. */
+  gutter?: number;
 }) {
   const { settings, music, fx } = snapshot;
 
@@ -272,6 +278,8 @@ export function TitleCard({
   const start = () => mechanicusBridge.send({ type: 'tap_key', key: 'SPACE', frames: 3 });
 
   // Report the portrait band extents (0 for every other dock) so App can keep the picture clear.
+  // Re-measures on every viewport change and once more after paint: a measurement taken while
+  // the viewport was mid-rotation used to stick and starve the game to a fraction of its height.
   const topRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -285,9 +293,13 @@ export function TitleCard({
       });
     };
     send();
+    const raf = requestAnimationFrame(send);
     window.addEventListener('resize', send);
-    return () => window.removeEventListener('resize', send);
-  }, [onMetrics, dock]);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', send);
+    };
+  }, [onMetrics, dock, measureKey]);
 
   if (dock === 'split' || dock === 'sides') {
     // Mobile: the picture keeps its own space. Portrait stacks the logo/credit above the game
@@ -336,18 +348,28 @@ export function TitleCard({
         </>
       );
     }
-    // Landscape: full-height picture; logo/credit centred at the left edge (options pinned
-    // under it), the sound bar and START centred at the right edge.
+    // Landscape: full-height picture (same math as desktop); logo/credit centred at the left
+    // edge (options pinned under it), the sound bar and START centred at the right edge. Both
+    // columns are clamped to the black gutter beside the picture and use compact controls, so
+    // the buttons live on the black bars and never grow over the game.
+    const colW = gutter && gutter > 0 ? Math.round(Math.max(64, Math.min(gutter, 176))) : 64;
+    const compact = { bar: { h: 7, px: 5, py: 4, gap: 4, pad: 4 }, start: { h: 7, px: 8, py: 5 } };
     return (
       <>
-        <div className="pointer-events-none fixed inset-y-0 left-0 z-[12] flex w-[clamp(6.5rem,18vw,11rem)] flex-col items-center justify-center gap-2 px-1.5 py-2 pl-[env(safe-area-inset-left)]">
+        <div
+          className="pointer-events-none fixed inset-y-0 left-0 z-[12] flex flex-col items-center justify-center gap-2 px-1.5 py-2 pl-[env(safe-area-inset-left)]"
+          style={{ width: colW }}
+        >
           <div className="pointer-events-auto flex w-full flex-col items-center gap-1">{logoColumn}</div>
-          {optionsRow && <div className="pointer-events-auto absolute inset-x-1.5 bottom-2">{optionsRow}</div>}
+          {optionsRow && <div className="pointer-events-auto absolute inset-x-1 bottom-2 [&_button]:h-9">{optionsRow}</div>}
         </div>
-        <div className="pointer-events-none fixed inset-y-0 right-0 z-[12] flex w-[clamp(6.5rem,18vw,11rem)] flex-col items-center justify-center gap-2 px-1.5 py-2 pr-[env(safe-area-inset-right)]">
+        <div
+          className="pointer-events-none fixed inset-y-0 right-0 z-[12] flex flex-col items-center justify-center gap-2 px-1.5 py-2 pr-[env(safe-area-inset-right)]"
+          style={{ width: colW }}
+        >
           <div className="pointer-events-auto flex w-full flex-col items-center gap-2">
-            <AudioBar column music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} size={m.bar} />
-            <StartButton onClick={start} height={m.start.h} padX={m.start.px} padY={m.start.py} className="w-full" />
+            <AudioBar column music={music} sound={settings.soundEnabled} fx={fx} onMusic={toggleMusic} onSound={toggleSound} onFx={toggleFx} size={compact.bar} />
+            <StartButton onClick={start} height={compact.start.h} padX={compact.start.px} padY={compact.start.py} />
           </div>
         </div>
       </>

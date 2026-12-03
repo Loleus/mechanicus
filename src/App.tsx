@@ -141,8 +141,8 @@ export function App() {
       const bottom = Math.round(showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0);
       setTouchH(bottom);
       // Portrait title bands claim their own space; every other dock floats over the picture.
-      const top = showTitle ? bandMetrics.top : 0;
-      const bandBottom = showTitle ? bandMetrics.bottom : 0;
+      const top = showTitle && bandsSane ? bandMetrics.top : 0;
+      const bandBottom = showTitle && bandsSane ? bandMetrics.bottom : 0;
       mechanicusBridge.send({ type: 'set_reserved', top, bottom: Math.max(bottom, bandBottom) });
     };
     send();
@@ -203,13 +203,20 @@ export function App() {
   let titleDock: TitleCardDock = 'strip';
   let titleScale = 4;
   let titleStyle: CSSProperties = { bottom: touchH };
+  let titleGutter = 0;
+  // A band measurement taken while the viewport was mid-rotation can be garbage (it poisoned
+  // the reservation once and starved the picture to a fraction of the screen) — reject any
+  // pair that would eat more than55% of the height; the next sane measurement takes over.
+  const bandsSane = bandMetrics.top + bandMetrics.bottom <= viewH * 0.55;
   if (snapshot) {
     const src = snapshot.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
     // The portrait mobile bands reserve their space; every other dock floats over free areas.
-    const reservedTop = showTitle ? bandMetrics.top : 0;
-    const reservedBottom = Math.max(touchH, showTitle ? bandMetrics.bottom : 0);
+    const reservedTop = showTitle && bandsSane ? bandMetrics.top : 0;
+    const reservedBottom = Math.max(touchH, showTitle && bandsSane ? bandMetrics.bottom : 0);
     const lay = computeScreenLayout(viewW, viewH, src, reservedTop, reservedBottom);
     const below = viewH - reservedBottom - (lay.y + lay.height);
+    // Black gutter beside the picture — the landscape side columns never grow past it.
+    titleGutter = lay.x;
     // The bottom strip sizes itself from the game scale, so it always keeps the same size
     // relative to the picture (no fixed px, no large/small flip while resizing).
     titleScale = lay.scale;
@@ -331,6 +338,8 @@ export function App() {
           scale={titleScale}
           optionsRow={<MenuOptionsRow snapshot={snapshot} />}
           onMetrics={handleBandMetrics}
+          measureKey={`${viewW}x${viewH}`}
+          gutter={titleGutter}
         />
       )}
 
