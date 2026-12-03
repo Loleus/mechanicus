@@ -43,34 +43,57 @@ function rowPtr(m: Uint8Array, y: number): number {
   return (((m[0x7300 + y] + 0x54) & 0xff) << 8) | m[0x7200 + y];
 }
 
+/**
+ * Flipper hit-boxes are six parallel 5-byte tables (states 0..4), anchored at
+ * the `cmp $3e2c,x` address the `dd` signature finds:
+ *   +0  y_min, +5  y_max          (shared by both flippers)
+ *   +10 x_min A, +15 x_max A      (left  — indexed by $5f)
+ *   +20 x_min B, +25 x_max B      (right — indexed by $60)
+ * The old reader treated `lo`/`hi` as two zero-page addresses and produced
+ * [0,0,0,0] — collision then sat in the top-left corner, far from the art.
+ */
 function readFlippers(engine: MechanicusEngine): FlipperStates {
   const m = engine.mem.m;
-  const hits: Array<{ lo: number; hi: number }> = [];
-  for (let p = 0x3c00; p < 0x3f80; p++) {
+  // Collect every `cmp abs,x` whose abs lives in the $3c00-$3eff data page
+  // (the flipper hit-box tables). Each table set is six parallel 5-byte
+  // arrays at base+0/+5/+10/+15/+20/+25 — table1 anchors at $3e2c, table2
+  // at $3c0c, table3 at $3d72.
+  const targets = new Set<number>();
+  for (let p = 0x2800; p < 0x4000; p++) {
     if (m[p] !== 0xdd) continue;
-    const lo = m[p + 1];
     const hi = m[p + 2];
-    if (hi !== 0x3e && hi !== 0x3d) continue;
-    if (hits.some((q) => Math.abs(q.lo - lo) <= 8 && Math.abs(q.hi - hi) <= 8)) continue;
-    hits.push({ lo, hi });
+    if (hi < 0x3c || hi > 0x3e) continue;
+    targets.add((hi << 8) | m[p + 1]);
   }
-  const quads: Array<Array<{ lo: number; hi: number }>> = [];
-  for (const h of hits) {
-    const near = quads.find(
-      (q) => q.some((s) => Math.abs(s.hi - h.hi) <= 4) && q.some((s) => Math.abs(s.lo - h.lo) <= 8),
-    );
-    if (near) near.push(h);
-    else quads.push([h]);
+  let base = 0;
+  for (const t of targets) {
+    if (!(targets.has(t + 5) && targets.has(t + 10) && targets.has(t + 15))) continue;
+    const y0 = m[t];
+    const y1 = m[t + 5];
+    const ax1 = m[t + 15];
+    const ax0 = m[t + 10];
+    // Plausible flipper box: y band in the lower playfield, x span positive.
+    if (y1 > y0 && y0 >= 40 && y1 <= 230 && ax1 > ax0 && ax0 < 250) {
+      base = t;
+      break;
+    }
   }
-  if (quads.length < 2) {
-    if (!quads.length) return { a: [], b: [] };
-    quads.push(quads[0]); // degenerate input — reuse for both so indexing stays safe
+  if (!base) return { a: [], b: [] };
+  const rect = (x0: number, y0: number, x1: number, y1: number): Rect =>
+    [x0, y0, x1, y1] as Rect;
+  const a: Rect[] = [];
+  const b: Rect[] = [];
+  for (let s = 0; s < 5; s++) {
+    const y0 = m[base + s];
+    const y1 = m[base + 5 + s];
+    const ax0 = m[base + 10 + s];
+    const ax1 = m[base + 15 + s];
+    const bx0 = m[base + 20 + s];
+    const bx1 = m[base + 25 + s];
+    if (ax1 > ax0 && y1 > y0) a.push(rect(ax0, y0, ax1, y1));
+    if (bx1 > bx0 && y1 > y0) b.push(rect(bx0, y0, bx1, y1));
   }
-  const make = (q: Array<{ lo: number; hi: number }>): Rect[] => {
-    const s = q.slice(0, 5);
-    return s.map((t) => [m[t.lo], m[t.hi], m[t.lo + 1], m[t.hi + 1]] as Rect);
-  };
-  return { a: make(quads[0]), b: make(quads[1]) };
+  return { a, b };
 }
 
 /** Builds the solid mask + kind/surface tables from the $7200 edge rows. */
