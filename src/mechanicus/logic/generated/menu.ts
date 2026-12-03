@@ -63,7 +63,6 @@ export function bindMenu(bus: GameMemory): Record<number, () => void> {
   function fb32b(start = 0xb32b): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xb323:
           { ext(0x0813); return; } // b323  jmp $0813
@@ -141,7 +140,6 @@ export function bindMenu(bus: GameMemory): Record<number, () => void> {
   function fb3a8(start = 0xb3a8): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xb3a8:
           a = n = z = 0x35; // b3a8  lda #$35
@@ -227,7 +225,6 @@ export function bindMenu(bus: GameMemory): Record<number, () => void> {
   function fb4a7(start = 0xb4a7): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xb452:
           a = n = z = 0xc0; // b452  lda #$c0
@@ -803,7 +800,6 @@ export function bindMenu(bus: GameMemory): Record<number, () => void> {
   function fb8ca(start = 0xb8ca): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xb8ca:
           a = n = z = 0x30; // b8ca  lda #$30

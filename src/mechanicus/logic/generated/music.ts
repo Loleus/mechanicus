@@ -57,7 +57,6 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
   function f1500(start = 0x1500): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1500:
           { pc = 0x1adb; continue; } // 1500  jmp $1adb
@@ -147,7 +146,6 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
   function f1503(start = 0x1503): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1503:
           { pc = 0x1a05; continue; } // 1503  jmp $1a05
@@ -275,7 +273,6 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
   function f16b6(start = 0x16b6): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x16b6:
           t = x - 0x0e; c = t >= 0 ? 1 : 0; n = z = t & 0xff; // 16b6  cpx #$0e
@@ -516,7 +513,6 @@ export function bindMusic(bus: GameMemory): Record<number, () => void> {
   function f1878(start = 0x1878): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1878:
           t = 0x1560 + x; a = n = z = m[t]; // 1878  lda $1560,x

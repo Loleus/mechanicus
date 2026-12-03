@@ -57,7 +57,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function fe600(start = 0xe600): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xe600:
           { pc = 0xe607; continue; } // e600  jmp $e607
@@ -141,7 +140,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function fe68c(start = 0xe68c): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xe68c:
           x = n = z = 0x02; // e68c  ldx #$02
@@ -196,7 +194,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function fec03(start = 0xec03): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xec03:
           x = n = z = 0x04; // ec03  ldx #$04
@@ -1583,7 +1580,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function ff9cf(start = 0xf9cf): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xf9cf:
            // f9cf  sei
@@ -1960,7 +1956,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function ffc8b(start = 0xfc8b): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xfc8b:
           x = n = z = 0x0a; // fc8b  ldx #$0a
@@ -2002,7 +1997,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function ffcb3(start = 0xfcb3): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xfcb2:
           return; // fcb2  rts
@@ -2100,7 +2094,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function ffee0(start = 0xfee0): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xfee0:
           y = n = z = 0xff; // fee0  ldy #$ff
@@ -2167,7 +2160,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function fff3a(start = 0xff3a): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xff3a:
           a = n = z = a & 0x3f; // ff3a  and #$3f
@@ -2218,7 +2210,6 @@ export function bindHighscores(bus: GameMemory): Record<number, () => void> {
   function fffe0(start = 0xffe0): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0xffe0:
           a = n = z = 0x30; // ffe0  lda #$30

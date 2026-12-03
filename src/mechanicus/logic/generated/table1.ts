@@ -57,7 +57,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f1dad(start = 0x1dad): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1dad:
           u = m[0x96]; n = u; v = (u >> 6) & 1; z = a & u; // 1dad  bit $96
@@ -89,7 +88,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f1dca(start = 0x1dca): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1dca:
           a = n = z = m[0x96]; // 1dca  lda $96
@@ -135,7 +133,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f1dfc(start = 0x1dfc): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1dfc:
           a = n = z = 0x00; // 1dfc  lda #$00
@@ -210,7 +207,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f1e59(start = 0x1e59): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1e59:
           a = n = z = m[0x98]; // 1e59  lda $98
@@ -261,7 +257,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f1e99(start = 0x1e99): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1e99:
           a = n = z = m[0x96]; // 1e99  lda $96
@@ -402,7 +397,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f1f80(start = 0x1f80): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1f80:
           { pc = 0x1fb0; continue; } // 1f80  jmp $1fb0
@@ -458,7 +452,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f1f83(start = 0x1f83): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x1f83:
           { pc = 0x1fb3; continue; } // 1f83  jmp $1fb3
@@ -500,7 +493,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2009(start = 0x2009): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2009:
           a = n = z = 0x30; // 2009  lda #$30
@@ -535,7 +527,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f202a(start = 0x202a): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x202a:
           a = n = z = 0x00; // 202a  lda #$00
@@ -655,7 +646,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2106(start = 0x2106): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2106:
           a = n = z = m[0x2f]; // 2106  lda $2f
@@ -695,7 +685,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f213b(start = 0x213b): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x213b:
           y = n = z = 0x03; // 213b  ldy #$03
@@ -738,7 +727,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2173(start = 0x2173): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2173:
           x = n = z = m[0x1f86]; // 2173  ldx $1f86
@@ -771,7 +759,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2189(start = 0x2189): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2189:
           d = 1; // 2189  sed
@@ -815,7 +802,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f21c2(start = 0x21c2): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x21c2:
           a = n = z = 0xbf; // 21c2  lda #$bf
@@ -962,7 +948,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f22b6(start = 0x22b6): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x22b6:
           m[0x02] = a; // 22b6  sta $02
@@ -1160,7 +1145,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2446(start = 0x2446): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x242f:
           u = m[0xa0]; u = n = z = (u - 1) & 0xff; m[0xa0] = u; // 242f  dec $a0
@@ -1224,7 +1208,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2488(start = 0x2488): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2488:
           x = n = z = 0xff; // 2488  ldx #$ff
@@ -1306,7 +1289,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2509(start = 0x2509): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2509:
           y = n = z = m[0x1f86]; // 2509  ldy $1f86
@@ -1411,7 +1393,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f25dd(start = 0x25dd): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x25da:
           { pc = 0x26d5; continue; } // 25da  jmp $26d5
@@ -1591,7 +1572,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f26e4(start = 0x26e4): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x26e4:
           u = m[0x2b]; u = n = z = (u + 1) & 0xff; m[0x2b] = u; // 26e4  inc $2b
@@ -1664,7 +1644,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2748(start = 0x2748): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2748:
           a = n = z = m[0x35]; // 2748  lda $35
@@ -1702,7 +1681,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2777(start = 0x2777): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2777:
           m[0x94] = a; // 2777  sta $94
@@ -1738,7 +1716,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f279d(start = 0x279d): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x279d:
           d = 1; // 279d  sed
@@ -1777,7 +1754,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f27c5(start = 0x27c5): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x27c5:
           a = n = z = 0x00; // 27c5  lda #$00
@@ -2110,7 +2086,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a11(start = 0x2a11): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a11:
           d = 1; // 2a11  sed
@@ -2136,7 +2111,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a1e(start = 0x2a1e): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a1e:
           d = 1; // 2a1e  sed
@@ -2165,7 +2139,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a2b(start = 0x2a2b): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a2b:
           d = 1; // 2a2b  sed
@@ -2197,7 +2170,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a38(start = 0x2a38): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a38:
           d = 1; // 2a38  sed
@@ -2229,7 +2201,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a45(start = 0x2a45): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a45:
           d = 1; // 2a45  sed
@@ -2258,7 +2229,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a52(start = 0x2a52): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a52:
           d = 1; // 2a52  sed
@@ -2287,7 +2257,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a5f(start = 0x2a5f): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a5f:
           d = 1; // 2a5f  sed
@@ -2340,7 +2309,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2a95(start = 0x2a95): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2a95:
           d = 1; // 2a95  sed
@@ -2367,7 +2335,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2aaf(start = 0x2aaf): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2aaf:
           a = n = z = a | 0x20; // 2aaf  ora #$20
@@ -2793,7 +2760,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2ab6(start = 0x2ab6): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2ab6:
           x = n = z = m[0x1fad]; // 2ab6  ldx $1fad
@@ -2832,7 +2798,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2b0a(start = 0x2b0a): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2aea:
           u = m[0x3b]; u = n = z = (u - 1) & 0xff; m[0x3b] = u; // 2aea  dec $3b
@@ -2893,7 +2858,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2b9f(start = 0x2b9f): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2b43:
           u = m[0x3d]; u = n = z = (u - 1) & 0xff; m[0x3d] = u; // 2b43  dec $3d
@@ -2985,7 +2949,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2c0c(start = 0x2c0c): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2be0:
           u = m[0x3f]; u = n = z = (u - 1) & 0xff; m[0x3f] = u; // 2be0  dec $3f
@@ -3058,7 +3021,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2c73(start = 0x2c73): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2c72:
           return; // 2c72  rts
@@ -3157,7 +3119,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2d09(start = 0x2d09): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2425:
           a = n = z = io.r(0xdc0d); // 2425  lda $dc0d
@@ -3302,7 +3263,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2de5(start = 0x2de5): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2425:
           a = n = z = io.r(0xdc0d); // 2425  lda $dc0d
@@ -3335,7 +3295,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2e06(start = 0x2e06): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2425:
           a = n = z = io.r(0xdc0d); // 2425  lda $dc0d
@@ -3363,7 +3322,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2e20(start = 0x2e20): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2425:
           a = n = z = io.r(0xdc0d); // 2425  lda $dc0d
@@ -3398,7 +3356,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2e4e(start = 0x2e4e): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2425:
           a = n = z = io.r(0xdc0d); // 2425  lda $dc0d
@@ -3431,7 +3388,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2e6f(start = 0x2e6f): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2425:
           a = n = z = io.r(0xdc0d); // 2425  lda $dc0d
@@ -3470,7 +3426,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2e9b(start = 0x2e9b): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2e9b:
           a = n = z = m[0x4f]; // 2e9b  lda $4f
@@ -3582,7 +3537,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2f3f(start = 0x2f3f): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2f3f:
           if (c) { pc = 0x2f8e; continue; } // 2f3f  bcs $2f8e
@@ -4074,7 +4028,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f2fbf(start = 0x2fbf): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x2fbf:
           if (c) { pc = 0x300e; continue; } // 2fbf  bcs $300e
@@ -4566,7 +4519,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f303f(start = 0x303f): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x303f:
           a = n = z = 0xff; // 303f  lda #$ff
@@ -5049,7 +5001,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f33dd(start = 0x33dd): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x33dd:
           a = n = z = 0xbf; // 33dd  lda #$bf
@@ -5136,7 +5087,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f346f(start = 0x346f): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x346f:
           a = n = z = 0x27; // 346f  lda #$27
@@ -5186,7 +5136,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f34b3(start = 0x34b3): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x34b3:
           a = n = z = io.r(0xd015); // 34b3  lda $d015
@@ -5262,7 +5211,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f353f(start = 0x353f): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x353f:
           a = n = z = io.r(0xd015); // 353f  lda $d015
@@ -5293,7 +5241,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3566(start = 0x3566): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3566:
           t = (0x8a + x) & 0xff; a = n = z = m[t]; // 3566  lda $8a,x
@@ -5318,7 +5265,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3577(start = 0x3577): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3577:
           a = n = z = 0x00; // 3577  lda #$00
@@ -5497,7 +5443,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3719(start = 0x3719): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3719:
           x = n = z = 0x0a; // 3719  ldx #$0a
@@ -5589,7 +5534,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3794(start = 0x3794): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3794:
           a = n = z = m[0x51]; // 3794  lda $51
@@ -5627,7 +5571,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f37cf(start = 0x37cf): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x37cf:
           a = n = z = 0x00; // 37cf  lda #$00
@@ -5677,7 +5620,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3811(start = 0x3811): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3811:
           a = n = z = m[0x34]; // 3811  lda $34
@@ -5735,7 +5677,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f385e(start = 0x385e): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x385e:
           a = n = z = m[0x36]; // 385e  lda $36
@@ -5794,7 +5735,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f38ad(start = 0x38ad): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x38ad:
           a = n = z = m[0x1fad]; // 38ad  lda $1fad
@@ -5854,7 +5794,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f38ff(start = 0x38ff): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x38ff:
           a = n = z = m[0x53]; // 38ff  lda $53
@@ -5919,7 +5858,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3957(start = 0x3957): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3957:
           a = n = z = 0x00; // 3957  lda #$00
@@ -6450,7 +6388,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3cd5(start = 0x3cd5): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3cd5:
           a = n = z = x; // 3cd5  txa
@@ -6538,7 +6475,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3d3c(start = 0x3d3c): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3d3c:
           a = n = z = m[0x53]; // 3d3c  lda $53
@@ -6611,7 +6547,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3d5a(start = 0x3d5a): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3d5a:
           x = n = z = m[0x5f]; // 3d5a  ldx $5f
@@ -6684,7 +6619,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3dbf(start = 0x3dbf): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3db6:
           a = n = z = 0x10; // 3db6  lda #$10
@@ -6758,7 +6692,6 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
   function f3e6a(start = 0x3e6a): void {
     let pc = start;
     for (;;) {
-      if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3e6a:
           a = n = z = m[0x5d]; // 3e6a  lda $5d
