@@ -3623,7 +3623,7 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
           t = a - 0x08; c = t >= 0 ? 1 : 0; n = z = t & 0xff; // 2f78  cmp #$08
           if (!c) { pc = 0x2f81; continue; } // 2f7a  bcc $2f81
           a = n = z = m[0x4b]; // 2f7c  lda $4b
-          { pc = 0x3a09; continue; } // 2f7e  jmp $3a09
+          if ((globalThis as any).__matter) return; { pc = 0x3a09; continue; } // 2f7e  jmp $3a09
         case 0x2f81:
           { pc = 0x3bae; continue; } // 2f81  jmp $3bae
         case 0x2f8e:
@@ -3653,7 +3653,7 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
           { pc = 0x3bae; continue; } // 2fb7  jmp $3bae
         case 0x2fba:
           a = n = z = m[0x4b]; // 2fba  lda $4b
-          { pc = 0x3a09; continue; } // 2fbc  jmp $3a09
+          if ((globalThis as any).__matter) return; { pc = 0x3a09; continue; } // 2fbc  jmp $3a09
         case 0x3a09:
           st.push(a); // 3a09  pha
           f37cf(); // 3a0a  jsr $37cf
@@ -4115,7 +4115,7 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
           t = a - 0x08; c = t >= 0 ? 1 : 0; n = z = t & 0xff; // 2ff8  cmp #$08
           if (!c) { pc = 0x3001; continue; } // 2ffa  bcc $3001
           a = n = z = m[0x4b]; // 2ffc  lda $4b
-          { pc = 0x3a09; continue; } // 2ffe  jmp $3a09
+          if ((globalThis as any).__matter) return; { pc = 0x3a09; continue; } // 2ffe  jmp $3a09
         case 0x3001:
           { pc = 0x3bae; continue; } // 3001  jmp $3bae
         case 0x300e:
@@ -4145,7 +4145,7 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
           { pc = 0x3bae; continue; } // 3037  jmp $3bae
         case 0x303a:
           a = n = z = m[0x4b]; // 303a  lda $4b
-          { pc = 0x3a09; continue; } // 303c  jmp $3a09
+          if ((globalThis as any).__matter) return; { pc = 0x3a09; continue; } // 303c  jmp $3a09
         case 0x3a09:
           st.push(a); // 3a09  pha
           f37cf(); // 3a0a  jsr $37cf
@@ -5321,7 +5321,7 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
       if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3577:
-          a = n = z = 0x00; // 3577  lda #$00
+          if ((globalThis as any).__matter) return; a = n = z = 0x00; // 3577  lda #$00
           m[0x47] = a; // 3579  sta $47
           a = n = z = m[0x51]; // 357b  lda $51
           m[0x54] = a; // 357d  sta $54
@@ -5857,7 +5857,7 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
       if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x38ff:
-          a = n = z = m[0x53]; // 38ff  lda $53
+          if ((globalThis as any).__matter) { c = 0; return; } a = n = z = m[0x53]; // 38ff  lda $53
           t = a - 0x35; c = t >= 0 ? 1 : 0; n = z = t & 0xff; // 3901  cmp #$35
           if (!c) { pc = 0x3955; continue; } // 3903  bcc $3955
           t = a - 0x47; c = t >= 0 ? 1 : 0; n = z = t & 0xff; // 3905  cmp #$47
@@ -6761,7 +6761,7 @@ export function bindTable1(bus: GameMemory): Record<number, () => void> {
       if ((globalThis as any).__pcT) (globalThis as any).__pcT(pc, a, c, m[0x4c], m[0x57], m[0x58], m[0x51], m[0x52]);
       switch (pc) {
         case 0x3e6a:
-          a = n = z = m[0x5d]; // 3e6a  lda $5d
+          if ((globalThis as any).__matter) return; a = n = z = m[0x5d]; // 3e6a  lda $5d
           if (z === 0) { pc = 0x3e73; continue; } // 3e6c  beq $3e73
           u = m[0x5d]; u = n = z = (u - 1) & 0xff; m[0x5d] = u; // 3e6e  dec $5d
           { pc = 0x3e90; continue; } // 3e70  jmp $3e90

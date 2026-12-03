@@ -27,6 +27,9 @@ export interface MechanicusSettings {
   /** Overall CRT raster & phosphor intensity (0.0 .. 1.0). */
   crtIntensity: number;
   touchControls: TouchControlsMode;
+  /** Ball motion via Matter.js (natural rolling/bouncing) instead of the original
+   *  per-pixel C64 collision scan. The original rules/scoring/sound keep running. */
+  matterPhysics: boolean;
   trainer: TrainerSettings;
 }
 
@@ -47,6 +50,7 @@ export const DEFAULT_SETTINGS: MechanicusSettings = {
   ...CRT_MODE_DEFAULTS.color,
   crtColorMode: 'color',
   touchControls: 'auto',
+  matterPhysics: true,
   trainer: { infiniteBalls: false, infiniteTime: false },
 };
 
@@ -70,6 +74,7 @@ export function sanitizeSettings(raw: Partial<MechanicusSettings> | null | undef
     crtColorMode: p.crtColorMode === 'bw' || p.crtColorMode === 'mono' ? p.crtColorMode : 'color',
     crtIntensity: clamp(p.crtIntensity, 0, 1, d.crtIntensity),
     touchControls: p.touchControls === 'on' || p.touchControls === 'off' ? p.touchControls : 'auto',
+    matterPhysics: typeof p.matterPhysics === 'boolean' ? p.matterPhysics : d.matterPhysics,
     trainer: {
       infiniteBalls: p.trainer?.infiniteBalls === true,
       infiniteTime: p.trainer?.infiniteTime === true,
