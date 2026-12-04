@@ -242,9 +242,15 @@ export class ScreenRenderer {
         const px = pv[s * 2] | (((pv[0x10] >> s) & 1) << 8), py = pv[1 + s * 2];
         const qx = pv2[s * 2] | (((pv2[0x10] >> s) & 1) << 8), qy = pv2[1 + s * 2];
         const vx = cx - px, vy = cy - py;
+        const d0x = px - qx, d0y = py - qy;
         let ex = cx, ey = cy;
-        // Stable velocity (<=1 px/frame of change): extrapolate; otherwise hold the step position.
-        if (Math.abs(vx - (px - qx)) <= 1 && Math.abs(vy - (py - qy)) <= 1 && (vx !== 0 || vy !== 0)) {
+        // Extrapolate while the per-frame displacement is stable (<=1 px/frame of change).
+        // A bounce or the plunger launch flips the displacement direction in one step — that is
+        // the NEW stable velocity, so treat it as such immediately: holding the sprite still
+        // for a frame after every velocity change made the fast ball visibly skip frames.
+        const fresh = (d0x === 0 && vx !== 0) || (d0y === 0 && vy !== 0) ||
+          (vx * d0x < 0) || (vy * d0y < 0);
+        if ((fresh || (Math.abs(vx - d0x) <= 1 && Math.abs(vy - d0y) <= 1)) && (vx !== 0 || vy !== 0)) {
           ex = Math.round(cx + vx * a);
           ey = cy + Math.round(vy * a);
           if (ex < 0 || ex > 511) ex = cx;

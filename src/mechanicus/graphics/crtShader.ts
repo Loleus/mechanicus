@@ -8,6 +8,10 @@ export interface CrtShaderParams {
   /** Gamma-aware edge smoothing in the existing CRT render pass. */
   antialiasing?: boolean;
   colorMode?: 'color' | 'bw' | 'mono';
+  /** Native C64 frame UV rect inside the uploaded texture (the visible crop of the 384×272 frame). */
+  srcRect?: readonly [number, number, number, number];
+  /** Where the picture sits on the glass, in UV of the output (letterbox = outside this rect). */
+  dstRect?: readonly [number, number, number, number];
   /**
    * Raster width multiplier relative to 1 native C64 pixel line (0.5 .. 2.5, default 1.4).
    * At 1.0x on a 900-1000px display, each C64 pixel line (~4.5-5.0px) gets one crisp CRT scanline
@@ -60,6 +64,8 @@ precision mediump float;
 uniform sampler2D u_tex;
 uniform vec2 u_resolution;
 uniform vec2 u_sourceResolution;
+uniform vec4 u_srcRect;
+uniform vec4 u_dstRect;
 uniform float u_scanPitchPx;
 uniform float u_originYPx;
 uniform float u_intensity;
@@ -76,6 +82,14 @@ uniform float u_vignetteStrength;
 uniform float u_brightnessGain;
 
 varying vec2 v_uv;
+
+// Samples the native C64 frame: pic is in picture space (0..1 across the playfield on the
+// glass). Outside the picture the taps read black — the same letterbox the full-canvas upload
+// had — while taps that still land on the picture keep the phosphor bleed at its edge.
+vec3 frameSample(vec2 pic) {
+  float inside = float(pic.x >= 0.0 && pic.x <= 1.0 && pic.y >= 0.0 && pic.y <= 1.0);
+  return inside * texture2D(u_tex, u_srcRect.xy + clamp(pic, 0.0, 1.0) * u_srcRect.zw).rgb;
+}
 
 vec2 applyCurvature(vec2 uv, float amount) {
   vec2 centered = uv * 2.0 - 1.0;
@@ -98,22 +112,24 @@ void main() {
   }
 
   vec2 texel = 1.0 / max(u_sourceResolution, vec2(1.0));
+  // Glass UV → picture space (the texture holds only the native C64 frame, not the canvas).
+  vec2 pic = (uv - u_dstRect.xy) / max(u_dstRect.zw, vec2(1e-6));
   float pitch = max(2.0, u_scanPitchPx);
 
   // Crisp center pixel + 5-tap horizontal phosphor halation (warm 1084S glow)
-  vec3 c0 = texture2D(u_tex, uv).rgb;
-  vec3 cL1 = texture2D(u_tex, vec2(max(0.0, uv.x - texel.x * 1.25), uv.y)).rgb;
-  vec3 cR1 = texture2D(u_tex, vec2(min(1.0, uv.x + texel.x * 1.25), uv.y)).rgb;
-  vec3 cL2 = texture2D(u_tex, vec2(max(0.0, uv.x - texel.x * 2.60), uv.y)).rgb;
-  vec3 cR2 = texture2D(u_tex, vec2(min(1.0, uv.x + texel.x * 2.60), uv.y)).rgb;
+  vec3 c0 = frameSample(pic);
+  vec3 cL1 = frameSample(pic - vec2(texel.x * 1.25, 0.0));
+  vec3 cR1 = frameSample(pic + vec2(texel.x * 1.25, 0.0));
+  vec3 cL2 = frameSample(pic - vec2(texel.x * 2.60, 0.0));
+  vec3 cR2 = frameSample(pic + vec2(texel.x * 2.60, 0.0));
   vec3 glow = c0 * 0.44 + (cL1 + cR1) * 0.20 + (cL2 + cR2) * 0.08;
   // Smooth source edges before scanlines/mask, never blur the glass pattern.
   // Uniform branch costs no extra texture reads while AA is disabled.
   if (u_antialiasing > 0.5) {
-    vec3 a = texture2D(u_tex, clamp(uv + vec2(u_aaStep.x, u_aaStep.y), 0.0, 1.0)).rgb;
-    vec3 b = texture2D(u_tex, clamp(uv + vec2(-u_aaStep.x, u_aaStep.y), 0.0, 1.0)).rgb;
-    vec3 c = texture2D(u_tex, clamp(uv + vec2(u_aaStep.x, -u_aaStep.y), 0.0, 1.0)).rgb;
-    vec3 d = texture2D(u_tex, clamp(uv - u_aaStep, 0.0, 1.0)).rgb;
+    vec3 a = frameSample(pic + vec2(u_aaStep.x, u_aaStep.y));
+    vec3 b = frameSample(pic + vec2(-u_aaStep.x, u_aaStep.y));
+    vec3 c = frameSample(pic + vec2(u_aaStep.x, -u_aaStep.y));
+    vec3 d = frameSample(pic - u_aaStep);
     vec3 lo = min(c0, min(min(a, b), min(c, d)));
     vec3 hi = max(c0, max(max(a, b), max(c, d)));
     float edge = smoothstep(0.04, 0.22, max(max(hi.r - lo.r, hi.g - lo.g), hi.b - lo.b));
@@ -201,6 +217,8 @@ function compileShader(
 export class CrtOverlay {
   private host: HTMLElement;
   private sourceCanvas: HTMLCanvasElement;
+  /** The native 384×272 C64 frame actually uploaded as texture (much smaller than the canvas). */
+  private frameCanvas: HTMLCanvasElement;
   private params: Required<CrtShaderParams>;
 
   // WebGL path
@@ -212,6 +230,8 @@ export class CrtOverlay {
   private uniforms: {
     resolution: WebGLUniformLocation | null;
     sourceResolution: WebGLUniformLocation | null;
+    srcRect: WebGLUniformLocation | null;
+    dstRect: WebGLUniformLocation | null;
     scanPitchPx: WebGLUniformLocation | null;
     originYPx: WebGLUniformLocation | null;
     intensity: WebGLUniformLocation | null;
@@ -237,14 +257,18 @@ export class CrtOverlay {
   constructor(
     host: HTMLElement,
     sourceCanvas: HTMLCanvasElement,
+    frameCanvas: HTMLCanvasElement,
     initialParams: CrtShaderParams,
   ) {
     this.host = host;
     this.sourceCanvas = sourceCanvas;
+    this.frameCanvas = frameCanvas;
     this.params = {
       enabled: initialParams.enabled,
       antialiasing: initialParams.antialiasing ?? false,
       colorMode: initialParams.colorMode ?? 'color',
+      srcRect: initialParams.srcRect ?? [0, 0, 1, 1],
+      dstRect: initialParams.dstRect ?? [0, 0, 1, 1],
       rasterWidth: Math.max(0.5, Math.min(2.5, initialParams.rasterWidth)),
       intensity: Math.max(0, Math.min(1, initialParams.intensity)),
       c64PixelSize: Math.max(2, initialParams.c64PixelSize ?? 4.5),
@@ -332,6 +356,8 @@ export class CrtOverlay {
     this.uniforms = {
       resolution: gl.getUniformLocation(program, 'u_resolution'),
       sourceResolution: gl.getUniformLocation(program, 'u_sourceResolution'),
+      srcRect: gl.getUniformLocation(program, 'u_srcRect'),
+      dstRect: gl.getUniformLocation(program, 'u_dstRect'),
       scanPitchPx: gl.getUniformLocation(program, 'u_scanPitchPx'),
       originYPx: gl.getUniformLocation(program, 'u_originYPx'),
       intensity: gl.getUniformLocation(program, 'u_intensity'),
@@ -428,6 +454,8 @@ export class CrtOverlay {
       enabled: next.enabled ?? this.params.enabled,
       antialiasing: next.antialiasing ?? this.params.antialiasing,
       colorMode: next.colorMode ?? this.params.colorMode,
+      srcRect: next.srcRect ?? this.params.srcRect,
+      dstRect: next.dstRect ?? this.params.dstRect,
       rasterWidth: Math.max(0.5, Math.min(2.5, next.rasterWidth ?? this.params.rasterWidth)),
       intensity: Math.max(0, Math.min(1, next.intensity ?? this.params.intensity)),
       c64PixelSize: Math.max(2, next.c64PixelSize ?? this.params.c64PixelSize),
@@ -466,8 +494,12 @@ export class CrtOverlay {
     }
 
     const gl = this.gl;
+    const dst = this.params.dstRect;
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.sourceCanvas);
+    // Upload the native C64 frame (384×272, written via putImageData) instead of the whole
+    // Phaser canvas: ~4× smaller and it skips the expensive GPU→CPU readback of the game
+    // canvas that made every frame stall on phones (ball teleports / dropped frames).
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.frameCanvas);
 
     // Convert CSS-pixel C64 scanline pitch & vertical origin to canvas backing-store pixels
     const dpr = outH / Math.max(1, this.sourceCanvas.clientHeight || srcH);
@@ -475,12 +507,17 @@ export class CrtOverlay {
     const originYPx = this.params.c64OriginY * dpr;
 
     gl.uniform2f(this.uniforms.resolution, outW, outH);
-    gl.uniform2f(this.uniforms.sourceResolution, srcW, srcH);
+    // Halation texel basis: the picture's width/height on the glass in source-canvas pixels, so
+    // the glow spread stays identical to the old full-canvas upload (UV is picture space now).
+    gl.uniform2f(this.uniforms.sourceResolution, srcW * dst[2], srcH * dst[3]);
+    gl.uniform4f(this.uniforms.srcRect, ...this.params.srcRect);
+    gl.uniform4f(this.uniforms.dstRect, ...dst);
     gl.uniform1f(this.uniforms.scanPitchPx, scanPitchPx);
     gl.uniform1f(this.uniforms.originYPx, originYPx);
     // Radius in CSS pixels: visible edge coverage independent of DPR/source size.
+    // The AA offset lives in picture space, hence divided by the picture's share of the glass.
     const aaRadius = Math.max(0.75, Math.min(1.5, this.params.c64PixelSize * 0.35));
-    gl.uniform2f(this.uniforms.aaStep, aaRadius * dpr / outW, aaRadius * dpr / outH);
+    gl.uniform2f(this.uniforms.aaStep, (aaRadius * dpr) / Math.max(1, outW * dst[2]), (aaRadius * dpr) / Math.max(1, outH * dst[3]));
     gl.uniform1f(this.uniforms.antialiasing, this.params.antialiasing ? 1 : 0);
     gl.uniform1f(this.uniforms.intensity, this.params.intensity);
     gl.uniform1f(this.uniforms.colorMode, this.params.colorMode === 'bw' ? 1 : this.params.colorMode === 'mono' ? 2 : 0);

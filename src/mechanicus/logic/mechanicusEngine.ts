@@ -600,6 +600,8 @@ export class MechanicusEngine {
       this.restorePending = false;
       mem.call(this.nmiRoutine);
     }
+    // One step = the raster IRQ chain in line order ($23af physics+keys, then the later-line
+    // prologs), then the parked main flow continues until its next wait.
     const bands = this.runRasterChain(BAND_DELAY);
     mem.call(this.mainLoop);
     this.bands = bands;

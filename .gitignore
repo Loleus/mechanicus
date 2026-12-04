@@ -3,3 +3,9 @@ dist/
 dist-pwa/
 dist-portals/
 __pycache__/
+tools/diagnostics/out/
+
+# Arena session / fetched artifacts
+.arena-session-memory.md
+google_drive/
+image-search/

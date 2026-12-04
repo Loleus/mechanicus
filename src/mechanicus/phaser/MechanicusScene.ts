@@ -10,6 +10,7 @@ import type { C64Key } from '../input/c64Keys';
 import type { DisplayBand } from '../logic/hardware';
 import { mapKeyboardCode, mapSpecialCode } from '../input/keyboardMap';
 import { MechanicusEngine } from '../logic/mechanicusEngine';
+import { MatterWorld } from '../physics/matterWorld';
 import { loadSettings, saveSettings, type MechanicusSettings } from '../settings';
 import { mechanicusBridge, type MechanicusCommand } from './MechanicusBridge';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER, type ScreenLayout } from './screenLayout';
@@ -18,6 +19,21 @@ const FRAME_MS = 1000 / PAL_FPS;
 /** Never try to catch up more than this after a stall (tab switch, debugger). */
 const MAX_CATCHUP_FRAMES = 4;
 const TEXTURE_KEY = 'c64-screen';
+
+/** The $7200/$7300 row-pointer tables are built by the level loader — until then
+ *  they read as all zeros (ptr $5400), so require a few plausible non-empty rows
+ *  before handing the ball to Matter.js. */
+function edgeTablesReady(m: Uint8Array): boolean {
+  let rows = 0;
+  for (let y = 0; y < 256 && rows < 4; y++) {
+    const lo = m[0x7200 + y];
+    const hi = m[0x7300 + y];
+    if (!lo && !hi) continue;
+    const ptr = (((hi + 0x54) & 0xff) << 8) | lo;
+    if (ptr >= 0x5400 && ptr < 0x9000) rows++;
+  }
+  return rows >= 4;
+}
 
 export class MechanicusScene extends Phaser.Scene {
   private engine!: MechanicusEngine;
@@ -42,6 +58,8 @@ export class MechanicusScene extends Phaser.Scene {
   private uiPaused = false;
   private hidden = false;
   private frameDirty = true;
+  /** Matter.js ball simulation (settings.matterPhysics); null = the original physics runs. */
+  private matterWorld: MatterWorld | null = null;
 
   /** Reference counts per C64 key (several PC keys / touch buttons may hold the same key). */
   private readonly held = new Map<C64Key, number>();
@@ -125,7 +143,8 @@ export class MechanicusScene extends Phaser.Scene {
 
     const canvasParent = this.game.canvas?.parentElement;
     if (canvasParent && this.game.canvas) {
-      this.crtOverlay = new CrtOverlay(canvasParent, this.game.canvas, this.crtParams());
+      // The overlay uploads the native C64 frame canvas (not the Phaser canvas) — see CrtOverlay.
+      this.crtOverlay = new CrtOverlay(canvasParent, this.game.canvas, this.texture.context.canvas, this.crtParams());
     }
     const postRender = () => this.crtOverlay?.render();
     this.game.events.on(Phaser.Core.Events.POST_RENDER, postRender);
@@ -146,6 +165,7 @@ export class MechanicusScene extends Phaser.Scene {
       for (const fn of this.cleanupFns.splice(0)) fn();
       this.crtOverlay?.destroy();
       this.crtOverlay = null;
+      this.disposeMatter();
       sidAudio.setGamePaused(true);
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
@@ -158,6 +178,7 @@ export class MechanicusScene extends Phaser.Scene {
       this.msSinceStep = 0;
       return;
     }
+    this.syncMatter();
     this.accumulator += Math.min(delta, 250);
     let frames = 0;
     while (this.accumulator >= FRAME_MS && frames < MAX_CATCHUP_FRAMES) {
@@ -165,7 +186,9 @@ export class MechanicusScene extends Phaser.Scene {
       // The current bands become the history the next render extrapolates from.
       this.prev2Bands = this.prevBands;
       this.prevBands = this.engine.bands;
+      this.matterWorld?.preStep();
       sidAudio.pushFrame(this.engine.step());
+      this.matterWorld?.postStep(FRAME_MS);
       frames++;
       this.afterFrame();
       this.autoEnableSound();
@@ -257,6 +280,9 @@ export class MechanicusScene extends Phaser.Scene {
   }
 
   private crtParams() {
+    const src = this.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
+    const gw = Math.max(1, this.scale.width);
+    const gh = Math.max(1, this.scale.height);
     return {
       // The CRT raster belongs to the authentic C64 picture only.
       enabled: this.settings.crtEnabled,
@@ -266,6 +292,19 @@ export class MechanicusScene extends Phaser.Scene {
       intensity: this.settings.crtIntensity,
       c64PixelSize: Math.max(2, this.layout.scale),
       c64OriginY: this.layout.y,
+      // Which part of the 384×272 frame is visible, and where it sits on the glass (UV).
+      srcRect: [
+        src.cropX / SCREEN_W,
+        src.cropY / SCREEN_H,
+        src.width / SCREEN_W,
+        src.height / SCREEN_H,
+      ] as const,
+      dstRect: [
+        this.layout.x / gw,
+        this.layout.y / gh,
+        this.layout.width / gw,
+        this.layout.height / gh,
+      ] as const,
     };
   }
 
@@ -364,6 +403,33 @@ export class MechanicusScene extends Phaser.Scene {
     this.deferredDown.clear();
     this.taps.clear();
     this.engine.releaseAll();
+  }
+
+  /** Create/dispose the Matter.js world when the mode or the setting changes. */
+  private syncMatter(): void {
+    const ready = this.settings.matterPhysics
+      && this.engine.mode === 'playing'
+      && edgeTablesReady(this.engine.mem.m);
+    if (ready === !!this.matterWorld) return;
+    if (ready) {
+      (globalThis as Record<string, unknown>).__matter = true;
+      try {
+        this.matterWorld = new MatterWorld(this.engine);
+      } catch (err) {
+        console.error('[mechanicus] Matter.js init failed — falling back to the original physics', err);
+        this.matterWorld = null;
+        (globalThis as Record<string, unknown>).__matter = false;
+      }
+    } else {
+      this.disposeMatter();
+    }
+  }
+
+  private disposeMatter(): void {
+    if (!this.matterWorld) return;
+    this.matterWorld.dispose();
+    this.matterWorld = null;
+    (globalThis as Record<string, unknown>).__matter = false;
   }
 
   // -------------------------------------------------------------- bridge

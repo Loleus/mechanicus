@@ -5,7 +5,7 @@ import { C64BitmapText } from './mechanicus/components/C64BitmapText';
 import { HelpOverlay } from './mechanicus/components/HelpOverlay';
 import { SettingsModal } from './mechanicus/components/SettingsModal';
 import { TitleCard, type TitleCardDock } from './mechanicus/components/TitleCard';
-import { TouchControls } from './mechanicus/components/TouchControls';
+import { ContinueButton, MenuOptionsRow, TouchControls } from './mechanicus/components/TouchControls';
 import { computeScreenLayout, FULL_BORDER, TRIMMED_BORDER } from './mechanicus/phaser/screenLayout';
 
 /** Last line of the original title menu text — the bottom strip lives under it. */
@@ -77,6 +77,8 @@ export function App() {
   const [touchH, setTouchH] = useState(0);
   const controlsRef = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
+  // Mobile layout (portrait bands / landscape side columns) also applies to narrow windows.
+  const mobile = coarse || viewW < 768;
 
   const canFullscreen =
     typeof document !== 'undefined' &&
@@ -103,6 +105,11 @@ export function App() {
 
   const overlayOpen = settingsOpen || helpOpen;
   const paused = userPaused || overlayOpen;
+  // The title card (and its portrait bands) live only on the unpaused title menu.
+  const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;
+  // Portrait mobile bands report their pixel extents here so the picture can avoid them.
+  const [bandMetrics, setBandMetrics] = useState({ top: 0, bottom: 0 });
+  const handleBandMetrics = useCallback((m: { top: number; bottom: number }) => setBandMetrics(m), []);
 
   // Portal SDKs / PWA updater listen to this small DOM signal.
   useEffect(() => {
@@ -128,14 +135,22 @@ export function App() {
     snapshot !== null &&
     !paused &&
     (snapshot.settings.touchControls === 'on' || (snapshot.settings.touchControls === 'auto' && coarse));
+  // Landscape touch play: the buttons live on the black side strips beside the picture, so they
+  // must NOT reserve any bottom space — the table gets the full-height desktop layout instead.
+  const sideStrips = showTouch && mobile && viewW > viewH && snapshot?.mode === 'playing';
 
   // The C64 screen uses the full height (the transparent header floats over the border, as in
-  // WOZZLE); only the touch buttons, when shown, keep the bottom clear.
+  // WOZZLE); only the touch buttons, when shown, keep the bottom clear (portrait / desktop row).
   useLayoutEffect(() => {
     const send = () => {
-      const bottom = Math.round(showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0);
+      const bottom = sideStrips
+        ? 0
+        : Math.round(showTouch && controlsRef.current ? controlsRef.current.getBoundingClientRect().height : 0);
       setTouchH(bottom);
-      mechanicusBridge.send({ type: 'set_reserved', top: 0, bottom });
+      // Portrait title bands claim their own space; every other dock floats over the picture.
+      const top = showTitle && bandsSane ? bandMetrics.top : 0;
+      const bandBottom = showTitle && bandsSane ? bandMetrics.bottom : 0;
+      mechanicusBridge.send({ type: 'set_reserved', top, bottom: Math.max(bottom, bandBottom) });
     };
     send();
     const el = controlsRef.current;
@@ -143,7 +158,7 @@ export function App() {
     const ro = new ResizeObserver(send);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [showTouch, snapshot?.mode, viewH]);
+  }, [showTouch, sideStrips, snapshot?.mode, viewW, viewH, showTitle, bandMetrics]);
 
   // Pause hotkey (the C64 keyboard owns everything else; P is needed for names).
   useEffect(() => {
@@ -195,14 +210,32 @@ export function App() {
   let titleDock: TitleCardDock = 'strip';
   let titleScale = 4;
   let titleStyle: CSSProperties = { bottom: touchH };
+  let titleGutter = 0;
+  // A band measurement taken while the viewport was mid-rotation can be garbage (it poisoned
+  // the reservation once and starved the picture to a fraction of the screen) — reject any
+  // pair that would eat more than55% of the height; the next sane measurement takes over.
+  const bandsSane = bandMetrics.top + bandMetrics.bottom <= viewH * 0.55;
   if (snapshot) {
     const src = snapshot.settings.fullBorder ? FULL_BORDER : TRIMMED_BORDER;
-    const lay = computeScreenLayout(viewW, viewH, src, 0, touchH);
-    const below = viewH - touchH - (lay.y + lay.height);
+    // The portrait mobile bands reserve their space; every other dock floats over free areas.
+    const reservedTop = showTitle && bandsSane ? bandMetrics.top : 0;
+    const reservedBottom = Math.max(touchH, showTitle && bandsSane ? bandMetrics.bottom : 0);
+    const lay = computeScreenLayout(viewW, viewH, src, reservedTop, reservedBottom);
+    const below = viewH - reservedBottom - (lay.y + lay.height);
+    // Black gutter beside the picture — the landscape side columns never grow past it.
+    titleGutter = lay.x;
     // The bottom strip sizes itself from the game scale, so it always keeps the same size
     // relative to the picture (no fixed px, no large/small flip while resizing).
     titleScale = lay.scale;
-    if (lay.x >= 236) {
+    if (mobile && viewH >= viewW) {
+      // Portrait: logo/credit above the picture, controls below — nothing covers the game.
+      titleDock = 'split';
+      titleStyle = {};
+    } else if (mobile) {
+      // Landscape: logo at the left edge, controls at the right edge, game at full height.
+      titleDock = 'sides';
+      titleStyle = {};
+    } else if (lay.x >= 236) {
       titleDock = 'side';
       titleStyle = { left: 0, top: 44, bottom: touchH, width: lay.x };
     } else if (below >= 210) {
@@ -213,11 +246,10 @@ export function App() {
       // screen, so the gaps above and below the bar are always equal. Falls back to bottom
       // anchoring when the band is too short for the proportional bar.
       const bandTop = lay.y + (MENU_BOTTOM_ROW - src.cropY) * lay.scale;
-      const bandH = viewH - touchH - bandTop;
+      const bandH = viewH - reservedBottom - bandTop;
       if (bandH >= 19 * lay.scale + 8) titleStyle = { top: bandTop, bottom: touchH };
     }
   }
-  const showTitle = snapshot !== null && snapshot.mode === 'menu' && !paused;
 
   const trainerOn = snapshot && (snapshot.settings.trainer.infiniteBalls || snapshot.settings.trainer.infiniteTime);
 
@@ -304,9 +336,39 @@ export function App() {
         </div>
       )}
 
-      {showTitle && snapshot && <TitleCard snapshot={snapshot} dock={titleDock} style={titleStyle} scale={titleScale} />}
+      {showTitle && snapshot && (
+        <TitleCard
+          snapshot={snapshot}
+          dock={titleDock}
+          style={titleStyle}
+          scale={titleScale}
+          optionsRow={<MenuOptionsRow snapshot={snapshot} />}
+          onMetrics={handleBandMetrics}
+          measureKey={`${viewW}x${viewH}`}
+          gutter={titleGutter}
+        />
+      )}
 
-      {showTouch && snapshot && <TouchControls ref={controlsRef} snapshot={snapshot} />}
+      {showTouch && snapshot && (
+        <TouchControls ref={controlsRef} snapshot={snapshot} mobile={mobile} sides={sideStrips} gutter={titleGutter} />
+      )}
+
+      {/* Highscores on mobile: full-height picture — CONTINUE floats on the black bar
+          (side strip in landscape, over the letterbox in portrait) with no reservation. */}
+      {showTouch && mobile && snapshot && snapshot.mode === 'highscores' && !snapshot.nameEntry && (
+        viewH < viewW ? (
+          <div
+            className="pointer-events-none fixed inset-y-0 right-0 z-20 flex items-center justify-center pr-[env(safe-area-inset-right)]"
+            style={{ width: Math.round(Math.max(64, Math.min(titleGutter || 176, 176))) }}
+          >
+            <ContinueButton className="h-10 w-auto max-w-full" />
+          </div>
+        ) : (
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center pb-[env(safe-area-inset-bottom)]">
+            <ContinueButton className="h-10 w-44" />
+          </div>
+        )
+      )}
 
       {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
       {settingsOpen && snapshot && <SettingsModal snapshot={snapshot} onClose={() => setSettingsOpen(false)} />}

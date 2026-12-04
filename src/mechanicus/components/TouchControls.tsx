@@ -74,15 +74,17 @@ function PlayingControls() {
   );
 }
 
-function MenuControls({ snapshot }: { snapshot: MechanicusSnapshot }) {
+/**
+ * Touch menu options the title strip does NOT cover: PLAYERS / TABLE / HIGHSCORES. MUSIC / FX /
+ * START are duplicated by the strip's buttons, so the old full shortcut grid is gone — these
+ * three live inside the mobile title layout (portrait band / landscape side column) instead.
+ */
+export function MenuOptionsRow({ snapshot }: { snapshot: MechanicusSnapshot }) {
   return (
-    <div className="grid w-full max-w-xl grid-cols-3 gap-1.5">
-      <HoldButton keys={one('F1')} label="F1" sub={`MUSIC ${snapshot.music ? 'ON' : 'OFF'}`} className="h-12" />
-      <HoldButton keys={one('F3')} label="F3" sub={`FX ${snapshot.fx ? 'ON' : 'OFF'}`} className="h-12" />
-      <HoldButton keys={one('F5')} label="F5" sub={`PLAYERS ${snapshot.players}`} className="h-12" />
-      <HoldButton keys={one('F7')} label="F7" sub={`TABLE ${snapshot.table}`} className="h-12" />
-      <HoldButton keys={one('H')} label="H" sub="HIGHSCORES" className="h-12" />
-      <HoldButton keys={one('SPACE')} label="START" sub="SPACE" className="h-12 border-[#89e581]" />
+    <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
+      <HoldButton keys={one('F5')} label="F5" sub={`PLAYERS ${snapshot.players}`} className="h-11" />
+      <HoldButton keys={one('F7')} label="F7" sub={`TABLE ${snapshot.table}`} className="h-11" />
+      <HoldButton keys={one('H')} label="H" sub="HIGHSCORES" className="h-11" />
     </div>
   );
 }
@@ -110,15 +112,61 @@ function KeyboardControls() {
   );
 }
 
-export const TouchControls = forwardRef<HTMLDivElement, { snapshot: MechanicusSnapshot }>(function TouchControls({ snapshot }, ref) {
+/** Space hold button for closing the highscore screen (intro uses the header CLOSE instead). */
+export function ContinueButton({ className = 'h-12 w-48' }: { className?: string }) {
+  return <HoldButton keys={one('SPACE')} label="CONTINUE" sub="SPACE / RETURN" className={className} />;
+}
+
+/**
+ * Landscape touch play: every button lives on a black side strip beside the picture (never over
+ * it) — F-keys + LAUNCH/NUDGE stacked above the flipper on each side, compact enough to fit the
+ * gutter. The picture keeps the full-height layout because this variant reserves no bottom space.
+ */
+function SideStrips({ gutter }: { gutter?: number }) {
+  const w = Math.max(56, Math.min(Math.round(gutter || 96), 148));
+  return (
+    <>
+      <div
+        className="pointer-events-none fixed inset-y-0 left-0 z-20 flex flex-col items-center justify-center gap-1.5 px-1.5"
+        style={{ width: w }}
+      >
+        <HoldButton keys={one('F7')} label="F7" className="h-9 w-full" />
+        <HoldButton keys={one('F5')} label="F5" className="h-9 w-full" />
+        <HoldButton keys={one('F3')} label="F3" className="h-9 w-full" />
+        <HoldButton keys={LEFT_FLIPPER} label="LEFT" sub="L-SHIFT" className="mt-2 h-24 w-full" />
+      </div>
+      <div
+        className="pointer-events-none fixed inset-y-0 right-0 z-20 flex flex-col items-center justify-center gap-1.5 px-1.5"
+        style={{ width: w }}
+      >
+        <HoldButton keys={one('F1')} label="LAUNCH" sub="F1" className="h-11 w-full" />
+        <HoldButton keys={one('SPACE')} label="NUDGE" sub="SPACE" className="h-11 w-full" />
+        <HoldButton keys={RIGHT_FLIPPER} label="RIGHT" sub="R-SHIFT" className="mt-2 h-24 w-full" />
+      </div>
+    </>
+  );
+}
+
+export const TouchControls = forwardRef<
+  HTMLDivElement,
+  { snapshot: MechanicusSnapshot; mobile?: boolean; sides?: boolean; gutter?: number }
+>(function TouchControls({ snapshot, mobile, sides, gutter }, ref) {
   const { mode } = snapshot;
+  // Landscape playing: the side-strip variant (ref on the left column keeps the measuring
+  // observer anchored; App ignores its height while sideStrips is active).
+  if (mode === 'playing' && sides) {
+    return (
+      <div ref={ref} className="contents">
+        <SideStrips gutter={gutter} />
+      </div>
+    );
+  }
   let content: ReactNode = null;
   if (mode === 'playing') content = <PlayingControls />;
-  else if (mode === 'menu') content = <MenuControls snapshot={snapshot} />;
   else if (mode === 'highscores' && snapshot.nameEntry) content = <KeyboardControls />;
-  else if (mode === 'highscores' || mode === 'intro') {
-    content = <HoldButton keys={one('SPACE')} label="CONTINUE" sub="SPACE / RETURN" className="h-12 w-48" />;
-  }
+  // Intro has no touch button at all (the header CLOSE exits), so the picture keeps the full
+  // screen; on mobile the highscore CONTINUE floats on the black side bar (rendered by App).
+  else if (mode === 'highscores' && !mobile) content = <ContinueButton />;
   if (!content) return null;
   return (
     <div

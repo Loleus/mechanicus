@@ -91,6 +91,65 @@ tables.forEach((img, i) => {
   const expectSbc = mem[t.balls] === 0xe9 && mem[t.balls + 1] === 0x01;
   const expectJsr = mem[t.time] === 0x20 && mem[t.penalty] === 0x20;
   if (!expectSbc || !expectJsr) throw new Error(`table ${i + 1}: trainer patch points moved`);
+  // ---- Matter.js physics guards --------------------------------------------------------
+  // The port can hand the ball to a Matter.js simulation (settings.matterPhysics). While
+  // `(globalThis as any).__matter` is set, the original ball mover / gravity and the
+  // scripted flipper kicks must not touch the ball — Matter owns its motion; the scene
+  // feeds positions back into $51/$52 and mirrors launch/kick velocity out of $57/$58.
+  // The three LEVEL builds place the routines at different addresses, so locate them by
+  // signature: a run of >=4 identical consecutive `jsr mover` in the frame handler
+  // followed by `jsr gravity`; the flipper kicks are `lda $4b / jmp <response>` (4 sites).
+  const moverRuns = [];
+  for (let a = 0x1c00; a + 21 < 0x4000; a++) {
+    if (mem[a] !== 0x20) continue;
+    const target = mem[a + 1] | (mem[a + 2] << 8);
+    let k = 1;
+    while (k < 8 && mem[a + 3 * k] === 0x20
+      && (mem[a + 3 * k + 1] | (mem[a + 3 * k + 2] << 8)) === target) k++;
+    if (k >= 4 && mem[a + 3 * k] === 0x20) {
+      const grav = mem[a + 3 * k + 1] | (mem[a + 3 * k + 2] << 8);
+      if (grav !== target) { moverRuns.push([target, grav]); a += 3 * k; }
+    }
+  }
+  if (!moverRuns.length) throw new Error(`table ${i + 1}: mover/gravity signature not found`);
+  const [mover, gravity] = moverRuns[0];
+  // The top-right gate sensor only exists in the LEVEL 1 build (its frame handler calls
+  // it after the position copy; builds 2/3 return straight to the raster epilogue).
+  let sensor = -1;
+  const sensorSigs = [
+    [0xa5, 0x51, 0x85, 0x54, 0xa5, 0x52, 0x85, 0x53, 0x20],
+    [0xad, 0x51, 0x00, 0x8d, 0x54, 0x00, 0xad, 0x52, 0x00, 0x8d, 0x53, 0x00, 0x20],
+  ];
+  for (const sig of sensorSigs) {
+    for (let a = 0x1c00; a + sig.length + 1 < 0x4000; a++) {
+      if (sig.every((b, k) => mem[a + k] === b)) {
+        sensor = mem[a + sig.length] | (mem[a + sig.length + 1] << 8);
+        break;
+      }
+    }
+    if (sensor >= 0) break;
+  }
+  const kickJmps = [];
+  for (let a = 0x1c00; a + 3 < 0x4000; a++) {
+    if (mem[a] === 0xa5 && mem[a + 1] === 0x4b && mem[a + 2] === 0x4c) {
+      kickJmps.push(a + 2); // the `jmp <response>` itself
+    }
+  }
+  if (kickJmps.length !== 4) throw new Error(`table ${i + 1}: ${kickJmps.length} flipper kick jumps, expected 4`);
+  const matterHooks = {
+    // Matter.js: the ball mover and gravity stand down (the scene drives $51/$52).
+    [mover]: (code) => `if ((globalThis as any).__matter) return; ${code}`,
+    [gravity]: (code) => `if ((globalThis as any).__matter) return; ${code}`,
+    // Matter.js: flipper keys still animate $5f/$60 but never script a ball velocity —
+    // the Matter flipper body imparts momentum through contact instead. The kick site is
+    // a terminal `jmp <response>`; returning early skips the scripted response entirely.
+    ...Object.fromEntries(kickJmps.map((pc) => [pc,
+      (code) => `if ((globalThis as any).__matter) return; ${code}`])),
+  };
+  if (sensor >= 0) {
+    // Matter.js: the top-right gate sensor is fired by Matter contacts instead.
+    matterHooks[sensor] = (code) => `if ((globalThis as any).__matter) { c = 0; return; } ${code}`;
+  }
   const r = translate({
     mem,
     // $1f80 = start, $1f83 = re-entry after the highscore screen (next player)
@@ -103,6 +162,7 @@ tables.forEach((img, i) => {
       // Infinite time: skip the per-second countdown and the 10 s penalty.
       [t.time]: (code) => `if (!bus.trainer.time) { ${code} }`,
       [t.penalty]: (code) => `if (!bus.trainer.time) { ${code} }`,
+      ...matterHooks,
     },
     exportName: `bindTable${i + 1}`,
     header: `Mechanicus LEVEL ${i + 1} — original table logic (C) 1991 Andrew Miller / CP Verlag,\ntranslated routine by routine from asm/LEVEL ${i + 1} .asm. Each comment shows the original instruction.`,
